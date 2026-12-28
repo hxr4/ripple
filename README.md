@@ -6,7 +6,7 @@
 
 Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
-[Download](https://github.com/hxr4/Ripple/releases/latest) · [Keyboard shortcuts](docs/guide.md) · [Build from source](#build-from-source) · [Privacy](#what-stays-on-your-mac)
+[Download](https://github.com/hxr4/Ripple/releases/latest) · [About](docs/about.md) · [Keyboard shortcuts](docs/guide.md) · [Build from source](#build-from-source) · [Privacy](#what-stays-on-your-mac)
 
 <img src="docs/assets/picker.png" width="636" alt="Ripple showing six sample clipboard items, with a Git command selected and filters for code, images, screenshots and pinned items">
 
