@@ -1,0 +1,314 @@
+import AppKit
+import ApplicationServices
+import Carbon.HIToolbox
+import ServiceManagement
+import SwiftUI
+
+final class Panel: NSPanel {
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { false }
+}
+let app = NSApplication.shared
+let controller = Controller()
+func shortcut(_ next: EventHandlerCallRef?, _ event: EventRef?, _ ref: UnsafeMutableRawPointer?)
+  -> OSStatus
+{
+  var identifier = EventHotKeyID()
+  guard
+    GetEventParameter(
+      event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+      MemoryLayout<EventHotKeyID>.size, nil, &identifier) == noErr,
+    identifier.signature == 0x5250_504C
+  else { return OSStatus(eventNotHandledErr) }
+  DispatchQueue.main.async {
+    if controller.panel.isVisible { controller.dismiss() } else { controller.show() }
+  }
+  return noErr
+}
+
+final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+  let h = History()
+  var status: NSStatusItem!
+  var panel: Panel!
+  var hotKey: EventHotKeyRef?
+  var polling: Timer?
+  var permissions: Timer?
+  var monitor: Any?
+  var target: NSRunningApplication?
+  var opening = false
+  var initialRead = true
+  var top: CGFloat = 0
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    if NSRunningApplication.runningApplications(
+      withBundleIdentifier: Bundle.main.bundleIdentifier ?? ""
+    ).count > 1 {
+      NSApp.terminate(nil)
+      return
+    }
+    panel = Panel(
+      contentRect: NSRect(x: 0, y: 0, width: 660, height: 460),
+      styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView], backing: .buffered,
+      defer: false)
+    panel.isFloatingPanel = true
+    panel.level = .popUpMenu
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.hasShadow = true
+    panel.hidesOnDeactivate = false
+    panel.delegate = self
+    panel.isReleasedWhenClosed = false
+    panel.animationBehavior = .none
+    panel.appearance = NSAppearance(named: .darkAqua)
+    status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    status.button?.image = NSImage(
+      systemSymbolName: "square.on.square", accessibilityDescription: "Ripple")
+    status.button?.toolTip = "Ripple • Clipboard"
+    let menu = NSMenu()
+    menu.delegate = self
+    status.menu = menu
+    monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let self, self.panel.isKeyWindow else { return event }
+      return self.handle(event) ? nil : event
+    }
+    var spec = EventTypeSpec(
+      eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    InstallEventHandler(GetApplicationEventTarget(), shortcut, 1, &spec, nil, nil)
+    register()
+    h.ready = CGPreflightPostEventAccess()
+    if CommandLine.arguments.contains("--check-setup") {
+      let result =
+        "Option-V registered: \(hotKey != nil), Paste: \(h.ready), AX: \(AXIsProcessTrusted())"
+      print(result)
+      UserDefaults.standard.set(result, forKey: "lastSetupCheck")
+    }
+    startPolling()
+    if hotKey == nil { status.button?.toolTip = "Ripple • ⌥V unavailable" }
+  }
+  func register() {
+    if let key = hotKey {
+      UnregisterEventHotKey(key)
+      hotKey = nil
+    }
+    guard !h.paused else { return }
+    let identifier = EventHotKeyID(signature: 0x5250_504C, id: 1)
+    RegisterEventHotKey(
+      UInt32(kVK_ANSI_V), UInt32(optionKey), identifier, GetApplicationEventTarget(), 0, &hotKey)
+  }
+  func watchPermission() {
+    permissions?.invalidate()
+    permissions = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { timer in
+      self.h.ready = CGPreflightPostEventAccess()
+      if self.h.ready { timer.invalidate() }
+    }
+    permissions?.tolerance = 0.6
+  }
+  @objc func enable() {
+    hide()
+    _ = CGRequestPostEventAccess()
+    NSWorkspace.shared.open(
+      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    watchPermission()
+  }
+  func startPolling() {
+    polling?.invalidate()
+    guard !h.paused else { return }
+    polling = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: true) { _ in self.h.capture() }
+    polling?.tolerance = 0.09
+  }
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    h.ready = CGPreflightPostEventAccess()
+    menu.removeAllItems()
+    func add(_ title: String, _ action: Selector) -> NSMenuItem {
+      let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+      item.target = self
+      menu.addItem(item)
+      return item
+    }
+    _ = add("Open Ripple    ⌥V", #selector(openMenu))
+    if !h.ready {
+      _ = add("Set Up Automatic Paste…", #selector(enable))
+    } else {
+      let item = NSMenuItem(title: "Automatic Paste Active", action: nil, keyEquivalent: "")
+      menu.addItem(item)
+    }
+    _ = add(h.paused ? "Resume Clipboard" : "Pause Clipboard", #selector(pause))
+    _ = add("Clear History…", #selector(clearHistory))
+    menu.addItem(.separator())
+    _ = add("Clipboard Permissions…", #selector(privacy))
+    add("Launch at Login", #selector(login)).state =
+      SMAppService.mainApp.status == .enabled ? .on : .off
+    menu.addItem(.separator())
+    _ = add("Quit Ripple", #selector(quit))
+  }
+  @objc func privacy() {
+    NSWorkspace.shared.open(
+      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Pasteboard")!)
+  }
+  @objc func openMenu() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.show() } }
+  @objc func pause() {
+    hide()
+    h.paused.toggle()
+    h.count = NSPasteboard.general.changeCount
+    status.button?.appearsDisabled = h.paused
+    register()
+    startPolling()
+  }
+  @objc func clearHistory() {
+    let a = NSAlert()
+    a.messageText = "Clear all Ripple history?"
+    a.informativeText =
+      "Pinned clips will also be removed. Your system clipboard and screenshot files will stay intact."
+    a.addButton(withTitle: "Clear")
+    a.addButton(withTitle: "Cancel")
+    if a.runModal() == .alertFirstButtonReturn {
+      initialRead = false
+      h.items = []
+      h.selection = 0
+      h.count = NSPasteboard.general.changeCount
+    }
+  }
+  @objc func login() {
+    do {
+      if SMAppService.mainApp.status == .enabled {
+        try SMAppService.mainApp.unregister()
+      } else {
+        try SMAppService.mainApp.register()
+      }
+      if SMAppService.mainApp.status == .requiresApproval {
+        SMAppService.openSystemSettingsLoginItems()
+      }
+    } catch { NSAlert(error: error).runModal() }
+  }
+  @objc func quit() { NSApp.terminate(nil) }
+  func windowDidResignKey(_ notification: Notification) { if !opening { hide() } }
+  func dismiss() {
+    guard !h.closing else { return }
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      hide()
+      return
+    }
+    h.closing = true
+    let old = panel.contentView
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
+      if self.panel.contentView === old { self.hide() }
+    }
+  }
+  func hide() {
+    h.closing = false
+    if panel.isVisible { panel.orderOut(nil) }
+    panel.contentView = nil
+    h.releaseShots()
+    h.query = ""
+    h.expanded = false
+  }
+  func show() {
+    if panel.isVisible {
+      panel.makeKeyAndOrderFront(nil)
+      return
+    }
+    opening = true
+    defer { opening = false }
+    target = NSWorkspace.shared.frontmostApplication
+    h.switchTo(.history)
+    h.ready = CGPreflightPostEventAccess()
+    do {
+      h.capture(force: initialRead && h.items.isEmpty && !h.paused)
+      initialRead = false
+      if #available(macOS 15.4, *), NSPasteboard.general.accessBehavior == .alwaysDeny {
+        h.message = "Allow clipboard access in System Settings"
+      }
+    }
+    if h.paused { h.message = "Paused • Resume from the menu bar" }
+    if hotKey == nil && !h.paused { h.message = "⌥V unavailable • Check Keyboard Shortcuts" }
+    let view = NSHostingView(
+      rootView: PickerView(
+        h: h, choose: { [weak self] in self?.choose($0, $1, $2) },
+        resize: { [weak self] in self?.fit($0) }))
+    view.sizingOptions = []
+    view.wantsLayer = true
+    panel.contentView = view
+    let screen =
+      NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main!
+    let f = screen.visibleFrame
+    top = round(min(f.maxY - 8, max(f.minY + 510, f.maxY - f.height * 0.18)))
+    let height = PickerView.height(h.rows.count, false)
+    panel.setFrame(
+      NSRect(x: round(f.midX - 318), y: top - height, width: 636, height: height), display: false)
+    panel.makeKeyAndOrderFront(nil)
+  }
+  func fit(_ height: CGFloat) {
+    guard panel.isVisible, !h.closing else { return }
+    panel.setFrame(
+      NSRect(x: panel.frame.minX, y: top - height, width: 636, height: height), display: true)
+    panel.invalidateShadow()
+  }
+  func choose(_ c: Clip, _ copyOnly: Bool, _ plain: Bool = false) {
+    guard h.write(c, plain: plain) else { return }
+    let destination = target?.processIdentifier
+    let pastedChange = h.count
+    hide()
+    guard !copyOnly, CGPreflightPostEventAccess() else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) {
+      guard NSPasteboard.general.changeCount == pastedChange, destination != nil,
+        NSWorkspace.shared.frontmostApplication?.processIdentifier == destination,
+        !self.panel.isVisible
+      else {
+        NSSound.beep()
+        return
+      }
+      let source = CGEventSource(stateID: .privateState)
+      for down in [true, false] {
+        let e = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: down)
+        e?.flags = .maskCommand
+        e?.post(tap: .cghidEventTap)
+      }
+    }
+  }
+  func handle(_ e: NSEvent) -> Bool {
+    let flags = e.modifierFlags
+    if e.keyCode == 53 {
+      if h.expanded { h.expanded = false } else { dismiss() }
+      return true
+    }
+    if h.closing { return true }
+    if flags.contains(.command) {
+      if let digit = Int(e.charactersIgnoringModifiers ?? ""), digit > 0 {
+        let list = h.rows
+        if digit <= list.count { choose(list[digit - 1], false) }
+        return true
+      }
+      switch e.charactersIgnoringModifiers?.lowercased() {
+      case "y": if h.current != nil { h.expanded.toggle() }
+      case "v": panel.firstResponder?.tryToPerform(#selector(NSText.paste(_:)), with: nil)
+      case "c":
+        if let c = h.current {
+          if flags.contains(.shift) && c.isImage {
+            h.recognize(c) { [weak self] in self?.choose($0, true, true) }
+          } else {
+            choose(c, true, flags.contains(.shift))
+          }
+        }
+      case "p": if let c = h.current { h.pin(c) }
+      case "a": panel.firstResponder?.tryToPerform(#selector(NSText.selectAll(_:)), with: nil)
+      default: if e.keyCode == 51 { h.remove() } else { return false }
+      }
+      return true
+    }
+    switch e.keyCode {
+    case 125, 126:
+      let n = h.rows.count
+      if n > 0 { h.selection = (h.selection + (e.keyCode == 125 ? 1 : n - 1)) % n }
+    case 48:
+      let tabs = SectionKind.allCases
+      let i = tabs.firstIndex(of: h.tab)!
+      h.switchTo(tabs[(i + (flags.contains(.shift) ? tabs.count - 1 : 1)) % tabs.count])
+    case 36, 76: if let c = h.current { choose(c, false, flags.contains(.shift)) }
+    default: return false
+    }
+    return true
+  }
+}
+app.setActivationPolicy(.accessory)
+app.delegate = controller
+app.run()

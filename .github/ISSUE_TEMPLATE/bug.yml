@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a reproducible issue with Ripple
+body:
+  - type: markdown
+    attributes:
+      value: Use sample clipboard data. Please remove private information from screenshots.
+  - type: input
+    id: versions
+    attributes:
+      label: Ripple and macOS versions
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include which app you copied from and where you tried to paste.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
