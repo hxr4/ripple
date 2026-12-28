@@ -79,10 +79,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     let center = NSWorkspace.shared.notificationCenter
     for event in [
       NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
-      NSWorkspace.sessionDidResignActiveNotification,
+      NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.didWakeNotification,
+      NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification,
     ] {
-      center.addObserver(self, selector: #selector(protectSession), name: event, object: nil)
+      center.addObserver(self, selector: #selector(sessionChanged(_:)), name: event, object: nil)
     }
+    status.button?.appearsDisabled = h.paused
     expiry = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
       self?.h.expire()
     }
@@ -95,7 +97,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       UnregisterEventHotKey(key)
       hotKey = nil
     }
-    guard !h.paused else { return }
+    guard !h.paused, !h.suspended else { return }
     let identifier = EventHotKeyID(signature: 0x5250_504C, id: 1)
     RegisterEventHotKey(
       UInt32(kVK_ANSI_V), UInt32(optionKey), identifier, GetApplicationEventTarget(), 0, &hotKey)
@@ -117,7 +119,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
   }
   func startPolling() {
     polling?.invalidate()
-    guard !h.paused, h.automatic else { return }
+    guard !h.paused, !h.suspended, h.automatic else { return }
     polling = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: true) { _ in self.h.capture() }
     polling?.tolerance = 0.09
   }
@@ -166,22 +168,26 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       NSWorkspace.shared.open(url)
     }
   }
-  @objc func protectSession() {
-    hide()
-    h.clear()
-    h.setCapture(automatic: false, paused: h.paused)
+  @objc func sessionChanged(_ notification: Notification) {
+    switch notification.name {
+    case NSWorkspace.willSleepNotification:
+      hide()
+      h.suspend("system")
+    case NSWorkspace.screensDidSleepNotification:
+      hide()
+      h.suspend("display")
+    case NSWorkspace.sessionDidResignActiveNotification:
+      hide()
+      h.suspend("session")
+    case NSWorkspace.didWakeNotification: h.resume("system")
+    case NSWorkspace.screensDidWakeNotification: h.resume("display")
+    case NSWorkspace.sessionDidBecomeActiveNotification: h.resume("session")
+    default: return
+    }
+    register()
     startPolling()
   }
   @objc func toggleAutomatic() {
-    if !h.automatic {
-      let alert = NSAlert()
-      alert.messageText = "Automatically save new text copies?"
-      alert.informativeText =
-        "Filters can miss passwords and other secrets. Plain text stays in memory for up to an hour. This setting turns off on sleep, session switch or quit. Use ⌘S inside Ripple for manual saving."
-      alert.addButton(withTitle: "Enable")
-      alert.addButton(withTitle: "Cancel")
-      guard alert.runModal() == .alertFirstButtonReturn else { return }
-    }
     h.setCapture(automatic: !h.automatic, paused: h.paused)
     startPolling()
   }
@@ -236,11 +242,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     h.closing = false
     if panel.isVisible { panel.orderOut(nil) }
     panel.contentView = nil
-    h.releaseShots()
-    h.query = ""
-    h.expanded = false
+    h.endViewing()
   }
   func show() {
+    guard !h.suspended else { return }
     if panel.isVisible {
       panel.makeKeyAndOrderFront(nil)
       return
@@ -251,8 +256,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     h.switchTo(.history)
     h.ready = CGPreflightPostEventAccess()
     do {
-      h.expire()
       h.capture()
+      h.beginViewing()
       if #available(macOS 15.4, *), NSPasteboard.general.accessBehavior == .alwaysDeny {
         h.message = "Allow clipboard access in System Settings"
       }
@@ -285,10 +290,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     guard h.write(c, plain: plain) else { return }
     let destination = target?.processIdentifier
     let pastedChange = h.count
+    let epoch = h.sessionEpoch
     hide()
     guard !copyOnly, CGPreflightPostEventAccess() else { return }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) {
-      guard NSPasteboard.general.changeCount == pastedChange, destination != nil,
+      guard !self.h.suspended, self.h.sessionEpoch == epoch,
+        NSPasteboard.general.changeCount == pastedChange, destination != nil,
         NSWorkspace.shared.frontmostApplication?.processIdentifier == destination,
         !self.panel.isVisible
       else {

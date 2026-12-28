@@ -61,7 +61,7 @@ enum Privacy {
       return true
     }
     // Reject compact PINs and password-like standalone values. Ordinary words
-    // can also be secrets, which is why background capture is opt-in.
+    // can also be secrets. Filtering never changes the system clipboard.
     if normalized.utf8.count <= 256 {
       let digits = normalized.filter(\.isNumber)
       if (4...12).contains(digits.count)
@@ -70,6 +70,19 @@ enum Privacy {
         return true
       }
       if !normalized.contains(where: \.isWhitespace) && !normalized.contains("://") {
+        // Avoid rejecting ordinary addresses, release filenames and semantic
+        // versions just because they contain punctuation and digits.
+        if normalized.range(
+          of: #"^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"#, options: .regularExpression)
+          != nil
+          || normalized.range(of: #"^v?[0-9]+(?:\.[0-9]+){1,3}$"#, options: .regularExpression)
+            != nil
+          || normalized.range(
+            of: #"(?i)^[a-z0-9_./-]+\.(?:swift|py|js|ts|json|pdf|zip|pkg|md|jpg|png|txt)$"#,
+            options: .regularExpression) != nil
+        {
+          return false
+        }
         let letters = normalized.contains(where: \.isLetter)
         let symbol = normalized.contains { !$0.isLetter && !$0.isNumber && !"._-/".contains($0) }
         if letters && (!digits.isEmpty || symbol) { return true }

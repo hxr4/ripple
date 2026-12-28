@@ -2,7 +2,11 @@ import AppKit
 
 let pb = NSPasteboard.withUniqueName()
 defer { pb.releaseGlobally() }
-let h = History()
+let suiteName = "RippleTests." + UUID().uuidString
+let prefs = UserDefaults(suiteName: suiteName)!
+defer { prefs.removePersistentDomain(forName: suiteName) }
+let h = History(preferences: prefs, board: pb)
+h.beginViewing()
 func put(_ s: String) {
   pb.clearContents()
   pb.setString(s, forType: .string)
@@ -89,14 +93,16 @@ while h.recognizing && Date() < end { RunLoop.main.run(until: Date().addingTimeI
 precondition(result.contains("RIPPLE TEST"))
 print("Passed rich and plain text, code recognition, multiword filter and on-device OCR")
 
-let privacy = History()
 let board = NSPasteboard.withUniqueName()
 defer { board.releaseGlobally() }
 func stage(_ text: String) {
   board.clearContents()
   board.setString(text, forType: .string)
 }
-stage("before opt in")
+stage("before first launch")
+let privacy = History(preferences: prefs, board: board)
+privacy.beginViewing()
+precondition(privacy.automatic && !privacy.paused)
 precondition(!privacy.capture(board))
 privacy.setCapture(automatic: true, paused: false, board: board)
 precondition(!privacy.capture(board))
@@ -197,3 +203,76 @@ precondition(privacy.write(privacy.current!, to: board))
 privacy.expire(now: capturedAt.addingTimeInterval(3600))
 precondition(privacy.items.isEmpty)
 print("Passed URL credentials, individual removal, manual save and pinned expiry after reuse")
+
+let auto = History(preferences: UserDefaults(suiteName: suiteName)!, board: board)
+precondition(!auto.automatic && auto.storedCount == 0)
+auto.setCapture(automatic: true, paused: false, board: board)
+let restarted = History(preferences: UserDefaults(suiteName: suiteName)!, board: board)
+precondition(restarted.automatic && !restarted.capture(board))
+stage("capture without opening picker")
+precondition(restarted.capture(board) && restarted.items.isEmpty && restarted.storedCount == 1)
+restarted.beginViewing()
+precondition(restarted.current?.title == "capture without opening picker")
+restarted.pin(restarted.current!)
+restarted.endViewing()
+precondition(restarted.items.isEmpty && restarted.storedCount == 1)
+stage("a second note")
+precondition(restarted.capture(board))
+restarted.beginViewing()
+precondition(restarted.items.count == 2 && restarted.items.last!.pinned)
+restarted.suspend("display", board: board)
+restarted.suspend("system", board: board)
+stage("during sleep")
+restarted.resume("system", board: board)
+precondition(restarted.automatic && restarted.suspended && !restarted.capture(board))
+restarted.resume("display", board: board)
+precondition(!restarted.suspended && restarted.storedCount == 0 && !restarted.capture(board))
+stage("normal after wake")
+precondition(restarted.capture(board))
+restarted.beginViewing()
+precondition(restarted.current?.title == "normal after wake")
+restarted.endViewing()
+let beforeSecret = board.changeCount
+stage("password=ordinary")
+let afterCopy = board.changeCount
+precondition(!restarted.capture(board))
+precondition(
+  board.changeCount == afterCopy && afterCopy != beforeSecret
+    && board.string(forType: .string) == "password=ordinary")
+restarted.expire(now: Date().addingTimeInterval(3601))
+precondition(restarted.storedCount == 0)
+restarted.setCapture(automatic: true, paused: true, board: board)
+let pausedAgain = History(preferences: UserDefaults(suiteName: suiteName)!, board: board)
+stage("private pause")
+precondition(pausedAgain.paused && !pausedAgain.capture(board))
+pausedAgain.setCapture(automatic: false, paused: false, board: board)
+pausedAgain.suspend("session", board: board)
+pausedAgain.resume("session", board: board)
+precondition(!pausedAgain.automatic)
+let preferenceKeys = Set(prefs.persistentDomain(forName: suiteName)!.keys)
+precondition(preferenceKeys == ["filteredAutomaticText", "capturePaused"])
+print(
+  "Defaults, relaunch, overlapping sleep events, pause, closed storage, expiry and unmodified secret clipboard passed"
+)
+h.endViewing()
+h.beginViewing()
+precondition(h.items.contains { $0.preview != nil && $0.data == testClip.data })
+h.clear(pb)
+h.endViewing()
+h.beginViewing()
+precondition(h.storedCount == 0 && h.items.isEmpty)
+print("Sealed image round trip and clearing passed")
+for sampleText in ["dev2@example.org", "v3.2.0", "report-2026.pdf", "Ripple-3.2-arm64.pkg"] {
+  precondition(!Privacy.sensitive(sampleText))
+}
+let richHistory = History(preferences: prefs, board: board)
+stage("styled note")
+board.setData(html, forType: .html)
+precondition(richHistory.capture(board, manual: true, formatted: true))
+richHistory.beginViewing()
+precondition(richHistory.current?.rich == html && richHistory.current?.richType == .html)
+richHistory.remove()
+richHistory.endViewing()
+richHistory.beginViewing()
+precondition(richHistory.items.isEmpty && richHistory.storedCount == 0)
+print("Common filenames, versions, email, rich clip recovery and removal passed")

@@ -1,6 +1,6 @@
-# Ripple 3.1
+# Ripple 3.2
 
-Open Ripple in Applications. Its overlapping squares appear in the menu bar. Press ⌥V and then ⌘S to save the current clipboard. Type to search saved clips by content and source app. Search terms can appear in any order. The Code filter recognizes common snippets and shell commands. Screenshots shows up to 24 recent images from your Mac’s screenshot folder.
+Open Ripple in Applications. Its overlapping squares appear in the menu bar. Copy text normally, then press ⌥V to find it. Type to search saved clips by content and source app. Search terms can appear in any order. The Code filter recognizes common snippets and shell commands. Screenshots shows up to 24 recent images from your Mac’s screenshot folder.
 
 | Shortcut | Action |
 |---|---|
@@ -28,7 +28,7 @@ Allow clipboard access when prompted. For background collection, select Always A
 
 ### Privacy and limits
 
-Manual saving is the default. Choose **Automatically Save Filtered Text** from the menu bar to screen new plain-text copies approximately every 450 milliseconds. Copies made in quick succession may be missed. Automatic saving turns off when the app quits, the Mac or display sleeps, or the user session deactivates. Turning it off does not delete existing clips. Use Clear History for that.
+Filtered automatic text capture is the default. Ripple checks for new copies about every 450 milliseconds. A rejected item is still available through regular ⌘V. Copies made in quick succession may be missed. Uncheck **Automatically Save Filtered Text** to switch to manual saving. Both this preference and pause persist after sleep and relaunch. Use Launch at Login if you want Ripple to start after signing in. Turning it off does not delete existing clips. Use Clear History for that.
 
 Ripple skips multiple items, Finder file references, flagged sensitive content and likely secrets. Manual and automatic text inputs have a 64 KiB limit. Explicitly saved UTF-8 RTF or HTML has a separate 64 KiB limit. The preview displays up to 64,000 characters. PNG and TIFF clipboard images require manual saving and have a 20 MiB input limit. Images and encoded formats can hide secrets. OCR can misread characters. Review text before using it in a terminal.
 

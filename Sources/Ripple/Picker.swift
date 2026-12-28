@@ -210,7 +210,8 @@ struct PickerView: View {
                 ? "Press ⌘S to save a clipboard image"
                 : h.tab == .code
                   ? "Saved code and commands appear here"
-                  : "Press ⌘S to save the current clipboard"
+                  : (h.automatic
+                    ? "Copy text to see it here" : "Press ⌘S to save the current clipboard")
       ).font(.headline).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
     } else if h.expanded, let c = h.current {
       ClipPreview(clip: c).id(c.id)
@@ -234,7 +235,7 @@ struct PickerView: View {
       if !h.message.isEmpty {
         Text(h.message).lineLimit(1)
       } else {
-        Text(h.automatic ? "Auto • ⌘S Save" : "Manual • ⌘S Save").help(
+        Text(h.automatic ? "Auto • Text" : "Manual • ⌘S Save").help(
           "⌘S saves text or an image. ⇧⌘S also keeps supported formatting.")
         Button(h.expanded ? "esc  Back" : "⌘Y  Preview") {
           if h.current != nil { h.expanded.toggle() }

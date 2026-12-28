@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.0 — 2026-12-28
+
+- Enabled filtered plain-text history by default. Manual and paused settings persist across launches.
+- Encrypted in-memory clip payloads using CryptoKit, with fresh keys after clearing history.
+- Suspended capture during sleep and session switches and skipped preexisting copies on resume.
+- Reduced false positives for email addresses, version strings and common filenames.
+
 ## 3.1.0 — 2026-12-28
 
 - Switched to manual capture by default with optional filtered plain-text capture for the current session.

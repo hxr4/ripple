@@ -2,7 +2,7 @@
 
 # Ripple
 
-**Choose what goes into your clipboard history. Find it again with ⌥V.**
+**Copy as usual. Find earlier text with ⌥V.**
 
 Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
@@ -16,9 +16,11 @@ Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
 ## Why use Ripple?
 
-Copy a terminal command and press **⌥V**, then **⌘S** to save it. Keep working. When you need the command again, press **⌥V**, type `git`, and hit **Return**. With Accessibility enabled, Ripple pastes it into the app you were using. **⌘V still works as usual.**
+Copy a terminal command with **⌘C**. Keep working. When you need the command again, press **⌥V**, type `git`, and hit **Return**. With Accessibility enabled, Ripple pastes it into the app you were using. **⌘V still works as usual.**
 
-**New in 3.1** — History starts in manual mode. You can turn on **Automatically Save Filtered Text** from the menu bar for a work session. Leave it off if you handle sensitive data. No filter can tell an ordinary word from a password with certainty.
+**New in 3.2** — Filtered automatic text history is on by default. If Ripple skips a likely secret, your current copy stays on the system clipboard and **⌘V** still pastes it. No extra save step is needed for ordinary text.
+
+To work without background collection, uncheck **Automatically Save Filtered Text** in the menu bar. Your capture setting and pause choice survive sleep and restart. History and pins do not. Images still require **⌘S** inside the picker.
 
 If you only need the last thing you copied, ordinary paste is already the fastest option. macOS also has [clipboard history in Spotlight](https://support.apple.com/en-euro/guide/mac-help/mchl40d5b86b/27/mac/27). Apple’s documented flow opens Spotlight with ⌘Space, switches to the clipboard with ⌘4, copies the selected result with ⌘C, and uses ⌘V at the destination. Ripple earns its spot in the menu bar when you do this often.
 
@@ -36,7 +38,7 @@ If you only need the last thing you copied, ordinary paste is already the fastes
 1. Download the **[latest release](https://github.com/hxr4/ripple/releases/latest)** for Apple silicon. Choose the installer package or unzip the archive and drag Ripple to Applications. Quit an older copy before updating.
 2. Open Ripple from Applications. Look for two overlapping squares in the menu bar. Allow clipboard access when prompted and folder access if you want screenshot browsing.
 3. Choose **Set Up Automatic Paste** in the menu and grant Accessibility to Ripple if you want Return to paste. Without it, Return copies the item and you can paste with ⌘V.
-4. Copy an ordinary note, press **⌥V**, then **⌘S** to save it. Type to search. Use **↑ ↓** to navigate, **Tab** to change filters, and **Esc** to dismiss.
+4. Copy an ordinary note and press **⌥V**. Type to search. Use **↑ ↓** to navigate, **Tab** to change filters, and **Esc** to dismiss.
 
 **Signing status.** The app is ad hoc signed. The installer is unsigned and neither download is notarized. Gatekeeper may block downloaded builds. You can inspect and build the source below. An update may require granting Accessibility again. See the [setup and troubleshooting guide](docs/guide.md).
 
@@ -44,13 +46,15 @@ If you only need the last thing you copied, ordinary paste is already the fastes
 
 | Control | What it does |
 | --- | --- |
-| **Manual by default** | No background history collection. **⌘S** inside Ripple saves the current text or image after eligibility checks. |
-| **Optional automatic text history** | Screens new plain-text copies locally. No automatic images or rich formatting. Enabling or resuming skips the preceding copy. |
+| **Encrypted history** | Apple CryptoKit seals clip content with AES-256-GCM using an in-memory session key. Closing the picker releases the decrypted list. |
+| **Automatic text history** | Screens new plain-text copies locally. No automatic images or rich formatting. Enabling or resuming skips the preceding copy. |
 | **Credential filtering** | Rejects recognized password-manager markers, common API key patterns, private keys, likely passwords, PINs and authorization headers. The entire matching clip is skipped. |
-| **Short retention** | History stays in memory. Items and pins expire after an hour, with periodic cleanup. Sleep, session deactivation and quit clear the list and reset automatic capture. |
+| **Short retention** | History stays in memory. Items and pins expire after an hour, with periodic cleanup. Sleep, session deactivation and quit clear clips and discard the keys. |
 | **Your controls** | **⌘Delete** removes one item. **Clear History** removes all clips and pins. **Pause Clipboard** stops new captures. |
 
 Ripple uses no account, ad tracking, clipboard database or upload service. It holds up to 80 clips in a 40 MiB payload budget. On-demand OCR and screenshot copies do not automatically enter history.
+
+The system clipboard remains separate. Ripple needs readable content while checking a copy and while the picker is open. Encryption cannot protect against someone controlling the running process or using your unlocked Mac.
 
 **What the filters can miss** — Ordinary passphrases, unrecognized keys and secrets in image pixels or encoded formatting can slip through. False positives are possible too. Only save trusted content. Clearing Ripple leaves the system clipboard, Spotlight history and original screenshots intact.
 

@@ -79,16 +79,61 @@ final class History: ObservableObject {
   @Published var closing = false
   @Published var ready = false
   @Published var loading = false
-  @Published private(set) var automatic = false
+  @Published private(set) var automatic: Bool
+  private let preferences: UserDefaults
+  private var vault = SessionVault()
+  private var viewing = false
+  var storedCount: Int { vault.count }
+  private(set) var suspensions = Set<String>()
+  var suspended: Bool { !suspensions.isEmpty }
+  private(set) var sessionEpoch = 0
+
+  init(preferences: UserDefaults = .standard, board: NSPasteboard = .general) {
+    self.preferences = preferences
+    automatic = preferences.object(forKey: "filteredAutomaticText") as? Bool ?? true
+    paused = preferences.bool(forKey: "capturePaused")
+    count = board.changeCount
+  }
+
+  func beginViewing() {
+    guard !suspended else { return }
+    expire()
+    viewing = true
+    items = vault.open()
+  }
+  func endViewing() {
+    viewing = false
+    items.removeAll()
+    releaseShots()
+    query = ""
+    message = ""
+    expanded = false
+    selection = 0
+  }
+  func suspend(_ reason: String, board: NSPasteboard = .general) {
+    suspensions.insert(reason)
+    endViewing()
+    clear(board)
+  }
+  func resume(_ reason: String, board: NSPasteboard = .general) {
+    guard suspensions.remove(reason) != nil else { return }
+    count = board.changeCount
+    sessionEpoch += 1
+  }
   private(set) var paused = false
   static let lifetime: TimeInterval = 3600
 
   func setCapture(automatic: Bool, paused: Bool, board: NSPasteboard = .general) {
+    sessionEpoch += 1
+    preferences.set(automatic, forKey: "filteredAutomaticText")
+    preferences.set(paused, forKey: "capturePaused")
     self.automatic = automatic
     self.paused = paused
     count = board.changeCount
   }
   func clear(_ board: NSPasteboard = .general) {
+    sessionEpoch += 1
+    vault = SessionVault()
     releaseShots()
     items.removeAll()
     selection = 0
@@ -99,14 +144,15 @@ final class History: ObservableObject {
   }
   func expire(now: Date = Date()) {
     let cutoff = now.addingTimeInterval(-Self.lifetime)
+    vault.expire(before: cutoff)
     guard items.contains(where: { $0.date <= cutoff }) else { return }
     items.removeAll { $0.date <= cutoff }
     expanded = false
     selection = 0
   }
-  var count = NSPasteboard.general.changeCount
+  var count: Int
   var generation = 0
-  let limit = 40 * 1024 * 1024
+  let limit = SessionVault.limit
   var rows: [Clip] {
     let source: [Clip]
     switch tab {
@@ -129,22 +175,17 @@ final class History: ObservableObject {
     let r = rows
     return r.indices.contains(selection) ? r[selection] : nil
   }
-  private func insert(_ value: Clip) {
-    var c = value
-    if let old = items.first(where: { $0.id == c.id }) { c.pinned = old.pinned }
-    var list = items.filter { $0.id != c.id }
-    list.insert(c, at: 0)
-    var bytes = list.reduce(0) { $0 + $1.size }
-    while list.count > 80 || bytes > limit {
-      guard let i = list.lastIndex(where: { !$0.pinned }) else { break }
-      bytes -= list.remove(at: i).size
+  private func insert(_ value: Clip) -> Bool {
+    guard vault.add(value) else { return false }
+    if viewing {
+      items = vault.open()
+      selection = 0
     }
-    items = list
-    selection = 0
+    return true
   }
   func pin(_ c: Clip) {
     guard let i = items.firstIndex(where: { $0.id == c.id }) else { return }
-    if !c.pinned && items.filter(\.pinned).reduce(0, { $0 + $1.size }) + c.size > limit / 2 {
+    if !vault.togglePin(c.id) {
       message = "Pinned items are limited to 20 MB"
       return
     }
@@ -153,6 +194,7 @@ final class History: ObservableObject {
   }
   func remove() {
     guard let c = current, c.file == nil else { return }
+    vault.remove(c.id)
     items.removeAll { $0.id == c.id }
     selection = max(0, min(selection, rows.count - 1))
   }
@@ -160,14 +202,16 @@ final class History: ObservableObject {
   @discardableResult
   func capture(_ pb: NSPasteboard = .general, manual: Bool = false, formatted: Bool = false) -> Bool
   {
-    guard !paused, manual || automatic else { return false }
+    guard !paused, !suspended, manual || automatic else { return false }
     let n = pb.changeCount
     guard manual || n != count else { return false }
     count = n
     // A permission sheet or a lazy pasteboard provider may re-enter the main loop.
     let captureGeneration = generation
+    let startingEpoch = sessionEpoch
     func stillAllowed() -> Bool {
-      n == pb.changeCount && !paused && (manual || automatic) && captureGeneration == generation
+      startingEpoch == sessionEpoch && !suspended && n == pb.changeCount && !paused
+        && (manual || automatic) && captureGeneration == generation
     }
     let app = NSWorkspace.shared.frontmostApplication
     guard !Privacy.blockedSource(app?.bundleIdentifier),
@@ -193,7 +237,7 @@ final class History: ObservableObject {
       let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
       let width = properties?[kCGImagePropertyPixelWidth] as? Int ?? 0
       let height = properties?[kCGImagePropertyPixelHeight] as? Int ?? 0
-      insert(
+      return insert(
         Clip(
           id: "img" + Clip.digest(data), title: "Image  ·  \(width) × \(height)", origin: origin,
           data: data, type: type, preview: preview))
@@ -209,11 +253,11 @@ final class History: ObservableObject {
         clip.rich = bytes
       }
       guard stillAllowed() else { return false }
-      insert(clip)
+      return insert(clip)
     }
-    return true
   }
   func write(_ c: Clip, plain: Bool = false, to pb: NSPasteboard = .general) -> Bool {
+    guard !suspended else { return false }
     var value = c
     if let url = c.file {
       guard let data = try? Data(contentsOf: url),
@@ -243,6 +287,7 @@ final class History: ObservableObject {
     count = pb.changeCount
     // Do not import output. A screenshot or OCR result may contain credentials.
     // Reordering existing clips preserves their original expiry time.
+    if ok { vault.promote(c.id) }
     if ok, let i = items.firstIndex(where: { $0.id == c.id }), i > 0 {
       let previous = items.remove(at: i)
       items.insert(previous, at: 0)
