@@ -36,7 +36,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
   var monitor: Any?
   var target: NSRunningApplication?
   var opening = false
-  var initialRead = true
+  var expiry: Timer?
   var top: CGFloat = 0
   func applicationDidFinishLaunching(_ notification: Notification) {
     if NSRunningApplication.runningApplications(
@@ -76,12 +76,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     InstallEventHandler(GetApplicationEventTarget(), shortcut, 1, &spec, nil, nil)
     register()
     h.ready = CGPreflightPostEventAccess()
-    if CommandLine.arguments.contains("--check-setup") {
-      let result =
-        "Option-V registered: \(hotKey != nil), Paste: \(h.ready), AX: \(AXIsProcessTrusted())"
-      print(result)
-      UserDefaults.standard.set(result, forKey: "lastSetupCheck")
+    let center = NSWorkspace.shared.notificationCenter
+    for event in [
+      NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+      NSWorkspace.sessionDidResignActiveNotification,
+    ] {
+      center.addObserver(self, selector: #selector(protectSession), name: event, object: nil)
     }
+    expiry = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+      self?.h.expire()
+    }
+    expiry?.tolerance = 2
     startPolling()
     if hotKey == nil { status.button?.toolTip = "Ripple • ⌥V unavailable" }
   }
@@ -112,7 +117,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
   }
   func startPolling() {
     polling?.invalidate()
-    guard !h.paused else { return }
+    guard !h.paused, h.automatic else { return }
     polling = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: true) { _ in self.h.capture() }
     polling?.tolerance = 0.09
   }
@@ -132,6 +137,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       let item = NSMenuItem(title: "Automatic Paste Active", action: nil, keyEquivalent: "")
       menu.addItem(item)
     }
+    add("Automatically Save Filtered Text", #selector(toggleAutomatic)).state =
+      h.automatic ? .on : .off
+    _ = add("Privacy Policy", #selector(showPrivacyPolicy))
     _ = add(h.paused ? "Resume Clipboard" : "Pause Clipboard", #selector(pause))
     _ = add("Clear History…", #selector(clearHistory))
     menu.addItem(.separator())
@@ -148,11 +156,43 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
   @objc func openMenu() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.show() } }
   @objc func pause() {
     hide()
-    h.paused.toggle()
-    h.count = NSPasteboard.general.changeCount
+    h.setCapture(automatic: h.automatic, paused: !h.paused)
     status.button?.appearsDisabled = h.paused
     register()
     startPolling()
+  }
+  @objc func showPrivacyPolicy() {
+    if let url = Bundle.main.url(forResource: "PRIVACY", withExtension: "txt") {
+      NSWorkspace.shared.open(url)
+    }
+  }
+  @objc func protectSession() {
+    hide()
+    h.clear()
+    h.setCapture(automatic: false, paused: h.paused)
+    startPolling()
+  }
+  @objc func toggleAutomatic() {
+    if !h.automatic {
+      let alert = NSAlert()
+      alert.messageText = "Automatically save new text copies?"
+      alert.informativeText =
+        "Filters can miss passwords and other secrets. Plain text stays in memory for up to an hour. This setting turns off on sleep, session switch or quit. Use ⌘S inside Ripple for manual saving."
+      alert.addButton(withTitle: "Enable")
+      alert.addButton(withTitle: "Cancel")
+      guard alert.runModal() == .alertFirstButtonReturn else { return }
+    }
+    h.setCapture(automatic: !h.automatic, paused: h.paused)
+    startPolling()
+  }
+  func saveCurrent(formatted: Bool) {
+    guard !h.paused else { return }
+    if h.capture(manual: true, formatted: formatted) {
+      h.query = ""
+      h.switchTo(.history)
+    } else {
+      h.message = "Skipped sensitive, unsupported or unavailable clipboard content"
+    }
   }
   @objc func clearHistory() {
     let a = NSAlert()
@@ -162,10 +202,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     a.addButton(withTitle: "Clear")
     a.addButton(withTitle: "Cancel")
     if a.runModal() == .alertFirstButtonReturn {
-      initialRead = false
-      h.items = []
-      h.selection = 0
-      h.count = NSPasteboard.general.changeCount
+      hide()
+      h.clear()
     }
   }
   @objc func login() {
@@ -213,8 +251,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     h.switchTo(.history)
     h.ready = CGPreflightPostEventAccess()
     do {
-      h.capture(force: initialRead && h.items.isEmpty && !h.paused)
-      initialRead = false
+      h.expire()
+      h.capture()
       if #available(macOS 15.4, *), NSPasteboard.general.accessBehavior == .alwaysDeny {
         h.message = "Allow clipboard access in System Settings"
       }
@@ -279,6 +317,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
         return true
       }
       switch e.charactersIgnoringModifiers?.lowercased() {
+      case "s": saveCurrent(formatted: flags.contains(.shift))
       case "y": if h.current != nil { h.expanded.toggle() }
       case "v": panel.firstResponder?.tryToPerform(#selector(NSText.paste(_:)), with: nil)
       case "c":

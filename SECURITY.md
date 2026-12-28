@@ -1,5 +1,15 @@
-# Reporting security issues
+# Security and privacy
 
-Please use the repository’s private vulnerability reporting option if available. If it is unavailable, open an issue asking for a private contact method without describing the vulnerability. Never attach personal clipboard history, access tokens or private screenshots.
+Use [private vulnerability reporting](https://github.com/hxr4/ripple/security/advisories/new) for security issues. Include the version, macOS version, relevant settings, expected result and minimal reproduction with fabricated data. Never send real credentials, clipboard contents, private screenshots, access tokens or unredacted logs. Please avoid disclosing a vulnerability in a public issue.
 
-Ripple reads the general pasteboard while collection is enabled. Accessibility is used for automatic paste, and the Screenshots view reads images in the configured screenshot directory. Reproduce problems with synthetic data and specify the app version, macOS version and relevant permission states.
+## Versions
+
+Use 3.1 or newer for the privacy controls described in [PRIVACY.md](PRIVACY.md). Ripple 3.0 automatically collected clipboard content and could retain unmarked secrets or OCR output. Quit older copies to discard their session history before upgrading.
+
+## Security boundaries
+
+- Local filtering reduces accidental retention. It cannot identify arbitrary secrets. The manual default avoids background collection.
+- A clipboard manager is not a password vault. Anyone with access to the unlocked session may view the picker. The system clipboard and independent clipboard histories are outside Ripple’s control.
+- Automatic paste is optional. Use Copy and normal ⌘V if the destination field is sensitive or focus may change.
+- Release packages are ad hoc signed at the app level and are not notarized. Checksums detect corruption. They cannot authenticate a publisher if the release account is compromised.
+- Read the [3.1 audit and residual risks](docs/privacy-review.md) for test coverage and deployment considerations.

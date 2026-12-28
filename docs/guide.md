@@ -1,10 +1,12 @@
-# Ripple 3
+# Ripple 3.1
 
-Open Ripple in Applications. Its overlapping squares appear in the menu bar. Press ⌥V to search recent copies by content and source app. Search terms can appear in any order. The Code filter recognizes common snippets and shell commands. Screenshots shows up to 24 recent images from your Mac’s screenshot folder.
+Open Ripple in Applications. Its overlapping squares appear in the menu bar. Press ⌥V and then ⌘S to save the current clipboard. Type to search saved clips by content and source app. Search terms can appear in any order. The Code filter recognizes common snippets and shell commands. Screenshots shows up to 24 recent images from your Mac’s screenshot folder.
 
 | Shortcut | Action |
 |---|---|
 | ⌥V | Open or close Ripple |
+| ⌘S inside Ripple | Save current plain text or a clipboard image |
+| ⇧⌘S inside Ripple | Also keep supported formatting from a trusted source |
 | ⌘V | Ordinary paste in your app |
 | ↑ or ↓ | Select an item, including while previewing |
 | Tab or Shift Tab | Switch History, Code, Images, Screenshots and Pinned |
@@ -26,6 +28,8 @@ Allow clipboard access when prompted. For background collection, select Always A
 
 ### Privacy and limits
 
-History and pins live in memory until you quit or clear them. Clearing history leaves the macOS clipboard and screenshot files intact. Ripple uses no network service or history database. Explicitly concealed and transient items are skipped. Some apps copy secrets without marking them. Pause Clipboard from the menu before copying sensitive content.
+Manual saving is the default. Choose **Automatically Save Filtered Text** from the menu bar to screen new plain-text copies approximately every 450 milliseconds. Copies made in quick succession may be missed. Automatic saving turns off when the app quits, the Mac or display sleeps, or the user session deactivates. Turning it off does not delete existing clips. Use Clear History for that.
 
-Ripple checks the clipboard change counter roughly every 450 milliseconds. Rapid successive copies can be missed. The history holds up to 80 entries within a 40 MiB payload budget, including up to 20 MiB pinned. Text is limited to 1 MiB with optional RTF or HTML under 2 MiB. Previews show up to 64,000 characters. PNG and TIFF clips have a 20 MiB input limit. Finder file references are skipped. Screenshot images are read on demand. Text recognition runs locally only when requested, uses the fast Vision model and can miss small text or misread code. Check results before using them. The source app is inferred from the foreground app.
+Ripple skips multiple items, Finder file references, flagged sensitive content and likely secrets. Manual and automatic text inputs have a 64 KiB limit. Explicitly saved UTF-8 RTF or HTML has a separate 64 KiB limit. The preview displays up to 64,000 characters. PNG and TIFF clipboard images require manual saving and have a 20 MiB input limit. Images and encoded formats can hide secrets. OCR can misread characters. Review text before using it in a terminal.
+
+The history holds up to 80 clips or 40 MiB of payload, including up to 20 MiB pinned. Entries expire one hour after capture, checked periodically. Sleep, session deactivation, quitting or clearing the history removes pins too. The full [privacy policy](../PRIVACY.md) is also available from the menu bar.

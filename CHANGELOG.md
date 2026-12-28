@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.0 — 2026-12-28
+
+- Switched to manual capture by default with optional filtered plain-text capture for the current session.
+- Added local credential screening, password-manager source checks and rejection of multiple-item copies.
+- Required explicit saves for images and rich formatting. Stopped reimporting screenshot and OCR output.
+- Added one-hour expiry for all clips, including pins, and cleanup on sleep and session deactivation.
+- Included the privacy policy in the app and documented the security review and residual risks.
+
 ## 3.0 — 2026-12-28
 
 - Separated the search field from a results panel that adapts to the number of matches.

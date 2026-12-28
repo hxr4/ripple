@@ -153,7 +153,8 @@ struct PickerView: View {
         .white.opacity(0.78))
       TextField(
         "", text: $h.query, prompt: Text("Search clipboard").foregroundColor(.white.opacity(0.55))
-      ).textFieldStyle(.plain).font(.system(size: 24, weight: .semibold)).focused($focused)
+      ).autocorrectionDisabled().textFieldStyle(.plain).font(.system(size: 24, weight: .semibold))
+        .focused($focused)
         .onChange(of: h.query) { _, _ in
           h.selection = 0
           h.expanded = false
@@ -206,9 +207,10 @@ struct PickerView: View {
             : h.tab == .pins
               ? "Press ⌘P to pin a clip"
               : h.tab == .images
-                ? "Copy an image to see it here"
+                ? "Press ⌘S to save a clipboard image"
                 : h.tab == .code
-                  ? "Copied code and commands appear here" : "Copy text or an image to get started"
+                  ? "Saved code and commands appear here"
+                  : "Press ⌘S to save the current clipboard"
       ).font(.headline).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
     } else if h.expanded, let c = h.current {
       ClipPreview(clip: c).id(c.id)
@@ -232,6 +234,8 @@ struct PickerView: View {
       if !h.message.isEmpty {
         Text(h.message).lineLimit(1)
       } else {
+        Text(h.automatic ? "Auto • ⌘S Save" : "Manual • ⌘S Save").help(
+          "⌘S saves text or an image. ⇧⌘S also keeps supported formatting.")
         Button(h.expanded ? "esc  Back" : "⌘Y  Preview") {
           if h.current != nil { h.expanded.toggle() }
         }.buttonStyle(.plain)

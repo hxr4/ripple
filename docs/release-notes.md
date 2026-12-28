@@ -1,15 +1,16 @@
-## Ripple 3.0 for Apple silicon
+## Ripple 3.1.0 · Privacy update
 
-Press **⌥V** to find an earlier copy. **Return** pastes it back into your app with Accessibility enabled. **⌘V** keeps its normal behavior.
+**Upgrade from 3.0** to prevent automatic capture of unmarked copies by default. Quit the old build before replacing it. That clears its in-memory clips and pins. The macOS clipboard, Spotlight history and files are separate.
 
-- Search by words or source app and filter for code, images, screenshots, or pins.
-- Use **⌘Y** to preview a selection, **⇧Return** for plain text, and **⇧⌘C** to copy text from an image.
-- Keep up to 80 items in memory. Quitting Ripple clears history and pins.
+### What changes
+
+- **⌥V, then ⌘S** saves the current text or image. **⇧⌘S** also retains supported rich formatting from trusted sources.
+- **Automatically Save Filtered Text** is optional in the menu bar. It screens new plain-text copies for common credentials, PINs and password-manager signals. It resets on sleep, session deactivation or quit.
+- Clips and pins expire after an hour, checked periodically. Screenshot and OCR output no longer goes straight into history.
+- Read the [privacy policy](https://github.com/hxr4/ripple/blob/v3.1.0/PRIVACY.md) and [review](https://github.com/hxr4/ripple/blob/v3.1.0/docs/privacy-review.md).
+
+Filters can miss ordinary passwords, unrecognized keys and secrets in images or encoded formatting. Avoid saving sensitive material. The app does not clear other clipboard histories.
 
 ### Downloads
 
-Choose **Ripple-3.0-arm64.pkg** for an installer or **Ripple-3.0-arm64.zip** to drag Ripple into Applications. Requires macOS 14 or later on an Apple silicon Mac. Quit any earlier version first.
-
-The app is ad hoc signed. The installer is unsigned and neither download is notarized. Gatekeeper may block these downloads. The repository includes source build instructions and SHA256SUMS is attached for verification.
-
-After updating, you may need to approve the new app in Privacy & Security → Accessibility. Without this permission, Return copies the selected clip. Paste it with ⌘V.
+Use **Ripple-3.1-arm64.pkg** for the installer or **Ripple-3.1-arm64.zip** to drag Ripple into Applications. Requires Apple silicon and macOS 14 or later. The app is ad hoc signed, the installer is unsigned and neither download is notarized. Gatekeeper may block these files. SHA256SUMS is attached. Updating may require renewing Accessibility permission for automatic paste.
