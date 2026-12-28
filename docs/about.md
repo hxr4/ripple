@@ -12,5 +12,5 @@ History stays in memory and clears when you quit. No account is required. Text r
 - **Interface** — SwiftUI and AppKit
 - **Image text recognition** — Apple Vision
 - **Maintainer** — [hxr4](https://github.com/hxr4)
-- **Downloads** — [GitHub Releases](https://github.com/hxr4/Ripple/releases)
+- **Downloads** — [GitHub Releases](https://github.com/hxr4/ripple/releases)
 - **Short description** — Native macOS clipboard history with direct paste, code search, screenshot previews and on-device OCR. Open with ⌥V.

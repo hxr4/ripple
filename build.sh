@@ -8,6 +8,7 @@ app="$tmp/Ripple.app"
 mkdir -p "$app/Contents/"{MacOS,Resources} "$tmp/Ripple.iconset" build
 plutil -lint Resources/Info.plist
 cp Resources/Info.plist "$app/Contents/"
+cp LICENSE "$app/Contents/Resources/LICENSE"
 swift scripts/Icon.swift "$tmp/Ripple.iconset"
 iconutil -c icns "$tmp/Ripple.iconset" -o "$app/Contents/Resources/Ripple.icns"
 swift build -c release --arch arm64

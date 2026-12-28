@@ -6,7 +6,7 @@
 
 Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
-[Download](https://github.com/hxr4/Ripple/releases/latest) · [About](docs/about.md) · [Keyboard shortcuts](docs/guide.md) · [Build from source](#build-from-source) · [Privacy](#what-stays-on-your-mac)
+[Download](https://github.com/hxr4/ripple/releases/latest) · [About](docs/about.md) · [Keyboard shortcuts](docs/guide.md) · [Build from source](#build-from-source) · [Privacy](#what-stays-on-your-mac)
 
 <img src="docs/assets/picker.png" width="636" alt="Ripple showing six sample clipboard items, with a Git command selected and filters for code, images, screenshots and pinned items">
 
@@ -31,7 +31,7 @@ If you only need the last thing you copied, ordinary paste is already the fastes
 
 ## Install
 
-1. Download the **[latest release](https://github.com/hxr4/Ripple/releases/latest)** for Apple silicon. Choose the installer package or unzip the archive and drag Ripple to Applications. Quit an older copy before updating.
+1. Download the **[latest release](https://github.com/hxr4/ripple/releases/latest)** for Apple silicon. Choose the installer package or unzip the archive and drag Ripple to Applications. Quit an older copy before updating.
 2. Open Ripple from Applications. Look for two overlapping squares in the menu bar. Allow clipboard access when prompted and folder access if you want screenshot browsing.
 3. Choose **Set Up Automatic Paste** in the menu and grant Accessibility to Ripple if you want Return to paste. Without it, Return copies the item and you can paste with ⌘V.
 4. Copy a few items, press **⌥V**, and start typing. Use **↑ ↓** to navigate, **Tab** to change filters, and **Esc** to dismiss.
@@ -51,8 +51,8 @@ The trade-offs are deliberate. History ends with the session. Finder file refere
 Use an Apple silicon Mac with Xcode 26 or later and the macOS 26 SDK or newer. There are no third-party package dependencies.
 
 ```sh
-git clone https://github.com/hxr4/Ripple.git
-cd Ripple
+git clone https://github.com/hxr4/ripple.git
+cd ripple
 ./scripts/test.sh
 ./build.sh
 open build/Ripple.app
@@ -60,4 +60,8 @@ open build/Ripple.app
 
 Run `./scripts/package.sh` to test, build, and verify the installer and ZIP in `dist/`. The [packaging guide](docs/packaging.md) covers verification and release steps. The [changelog](CHANGELOG.md) lists the features in each version.
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Report a bug](https://github.com/hxr4/Ripple/issues/new/choose)
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Report a bug](https://github.com/hxr4/ripple/issues/new/choose)
+
+## License
+
+Ripple is available under the [MIT License](LICENSE).
