@@ -457,3 +457,18 @@ precondition(ClipSearch.score("abc", "cba") == nil)
 precondition(DeveloperTool.decode.transform("!!!!") == nil)
 precondition(DeveloperTool.unurl.transform("a%2Fb") == "a/b")
 print("Combined pin count and payload ceilings, search rank and invalid input passed")
+precondition(
+  DeliveryFocus.decision(originalApp: false, originalField: true, elapsed: .milliseconds(450))
+    == .wait)
+precondition(
+  DeliveryFocus.decision(originalApp: true, originalField: nil, elapsed: .milliseconds(500))
+    == .wait)
+precondition(
+  DeliveryFocus.decision(originalApp: true, originalField: false, elapsed: .milliseconds(600))
+    == .cancel)
+precondition(
+  DeliveryFocus.decision(originalApp: true, originalField: true, elapsed: .milliseconds(700))
+    == .ready)
+precondition(
+  DeliveryFocus.decision(originalApp: false, originalField: true, elapsed: .seconds(2)) == .cancel)
+print("Delayed focus restoration, field change and timeout checks passed")

@@ -68,3 +68,16 @@ enum ClipSearch {
     }.sorted { $0.1 < $1.1 }.map { $0.0 }
   }
 }
+
+/// The LocalAuthentication sheet can still own focus when its reply arrives.
+/// Never move focus ourselves or substitute another element.
+enum DeliveryFocus: Equatable {
+  case wait, ready, cancel
+  static func decision(originalApp: Bool, originalField: Bool?, elapsed: Duration) -> Self {
+    if elapsed >= .seconds(2) { return .cancel }
+    if !originalApp { return .wait }
+    if originalField == false { return .cancel }
+    if originalField == nil || elapsed < .milliseconds(100) { return .wait }
+    return .ready
+  }
+}

@@ -65,7 +65,10 @@ extension Controller {
     alert.informativeText = text
     alert.runModal()
   }
-  func authenticate(_ reason: String, _ completion: @escaping (LAContext) throws -> Void) {
+  func authenticate(
+    _ reason: String, focus: ((Duration) -> DeliveryFocus)? = nil,
+    _ completion: @escaping (LAContext) throws -> Void
+  ) {
     guard auth == nil, !sharing, !h.suspended, !h.paused else {
       NSSound.beep()
       return
@@ -80,18 +83,48 @@ extension Controller {
     auth = context
     let epoch = h.sessionEpoch
     context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) {
-      success, _ in
+      success, error in
+      let start = ContinuousClock.now
       DispatchQueue.main.async {
-        defer {
+        func finish() {
           context.invalidate()
           if self.auth === context { self.auth = nil }
         }
-        guard self.auth === context, success, !self.sharing, !self.h.suspended, !self.h.paused,
-          self.h.sessionEpoch == epoch, !self.panel.isVisible
-        else { return }
-        do { try completion(context) } catch {
-          self.notice("Could not unlock this pin. Check Touch ID enrollment and Keychain access.")
+        func deliver() {
+          guard self.auth === context, !self.sharing, !self.h.suspended, !self.h.paused,
+            self.h.sessionEpoch == epoch, !self.panel.isVisible
+          else {
+            finish()
+            return
+          }
+          guard success else {
+            finish()
+            if let code = (error as? LAError)?.code,
+              code != .userCancel && code != .appCancel && code != .systemCancel
+            {
+              self.notice("Touch ID did not authorize the operation (\(code.rawValue)).")
+            }
+            return
+          }
+          switch focus?(start.duration(to: .now)) ?? .ready {
+          case .wait:
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { deliver() }
+          case .cancel:
+            finish()
+            self.notice(
+              "Paste canceled. The original app and field did not regain focus. Click in the destination and try again."
+            )
+          case .ready:
+            defer { finish() }
+            do { try completion(context) } catch {
+              let failure = error as NSError
+              self.notice(
+                "Could not decrypt this pin (\(failure.domain) \(failure.code)). Check Touch ID enrollment and Keychain access."
+              )
+            }
+          }
         }
+        deliver()
       }
     }
   }
@@ -157,23 +190,21 @@ extension Controller {
       return
     }
     guard let field = focused(pid, report: true) else { return }
-    func valid() -> Bool {
-      guard !destination.isTerminated,
-        NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-        !self.sharing, !self.h.suspended, !self.panel.isVisible,
-        self.h.slots.contains(where: { $0.id == slot.id }), let current = self.focused(pid)
-      else { return false }
-      return CFEqual(field, current)
+    func check(_ elapsed: Duration) -> DeliveryFocus {
+      guard !destination.isTerminated, !self.sharing, !self.h.suspended, !self.h.paused,
+        !self.panel.isVisible,
+        self.h.slots.contains(where: { $0.id == slot.id })
+      else { return .cancel }
+      let active = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+      let same = active ? self.focused(pid).map { CFEqual(field, $0) } : nil
+      return DeliveryFocus.decision(originalApp: active, originalField: same, elapsed: elapsed)
     }
-    authenticate("paste pin \(number) into \(destination.localizedName ?? "the current app")") {
-      context in
-      guard valid() else {
-        NSSound.beep()
-        return
-      }
+    authenticate(
+      "paste pin \(number) into \(destination.localizedName ?? "the current app")", focus: check
+    ) { context in
       let payload = try slot.unlock(using: context)
-      guard valid() else {
-        NSSound.beep()
+      guard check(.milliseconds(100)) == .ready else {
+        self.notice("Paste canceled because the destination changed during decryption.")
         return
       }
       if let image = payload.data {
@@ -190,7 +221,7 @@ extension Controller {
           field, kAXSelectedTextAttribute as CFString, payload.title as CFString)
         if result != .success {
           self.notice(
-            "This field does not support direct text insertion. Ripple kept the pin off the clipboard."
+            "The field rejected direct text insertion (AX \(result.rawValue)). Ripple kept the pin off the clipboard."
           )
         }
       }
