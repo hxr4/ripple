@@ -2,6 +2,10 @@
 
 ## 3.4.0 — 2026-12-29
 
+- Protected direct entry and repeat copies across restarts. Verified device access before replacing legacy pin files.
+- Added opt-in exclusions, contextual filters, pin confirmations and opt-in protected image delivery. Screen Shield now pauses collection.
+- Cached search results, reused image thumbnails and separated developer output checks from automatic history filtering.
+
 - Added per-pin Secure Enclave protection, explicit Touch ID migration, direct protected text insertion and stable Control-number shortcuts.
 - Added Screen Shield, names, fuzzy search, retention choices and offline developer tools.
 - Enabled hardened runtime and added tests for encrypted storage, migration, tampering and slot stability.

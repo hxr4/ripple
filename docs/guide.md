@@ -24,17 +24,23 @@ Open Ripple in Applications. Its overlapping squares appear in the menu bar. Cop
 
 ### Choose a pin
 
-Hover over a clip in ⌥V and right-click it. Choose **Temporary Pin** to keep it through sleep until Ripple exits, or **Permanent Pin** to keep it after restart. Either option works on screenshots and saves a snapshot of the image. A permanent pin moves out of ordinary history into a locked slot. Right-click to delete it. Permanent pins have no preview, unpin, copy-only or downgrade operation. Use non-sensitive names since names remain visible. A newly copied item can be captured independently.
+For a confidential value, choose **New Secure Pin…** in the menu bar. Type directly in the masked field and use a generic optional name. Keep a separate recovery copy. Ripple skips byte-identical copies of an indexed pin after restart, including when Privacy Mode is off. A different encoding or an excerpt is a new item.
 
-**Upgrade** from 3.3 using **Upgrade Permanent Pins** in the menu. Verify you have originals elsewhere first. Touch ID authorizes a one-way file replacement. Adding or removing a fingerprint, losing Keychain access or moving to another Mac can prevent future access. The old version cannot read the upgraded file.
+Hover over a clip in ⌥V and right-click it. Choose **Temporary Pin** to keep it through sleep until Ripple exits, or **Permanent Pin** to keep it after restart. Either option works on screenshots and saves a snapshot of the image. A permanent pin moves out of ordinary history into a locked slot. Confirm the recovery warning to save. Right-click and confirm to delete it. Permanent pins have no preview, unpin, copy-only or downgrade operation. Use non-sensitive names since names remain visible. The original system clipboard and screenshot files stay untouched.
 
-**Paste** from Pinned with Return, or use ⌃1–9. Slots stay numbered when other pins are deleted. New pins fill the lowest free number. If macOS Spaces or another app takes the shortcut, use Pinned instead. Authentication is required for each paste. Verify the app in the prompt. Ripple cannot verify the website. Text is inserted as plain text via Accessibility and some fields reject this operation. Images replace the local clipboard briefly. A changed destination, cancellation or failed authentication stops delivery.
+**Upgrade** from 3.3 or earlier 3.4 previews using **Upgrade Permanent Pins** in the menu. Verify you have originals elsewhere first. History collection waits for setup. Touch ID authorizes a one-way file replacement after verification. If you see Retry Keychain, allow access to the Ripple key and retry. Normal ⌘V remains available. Adding or removing a fingerprint, losing Keychain access or moving to another Mac can prevent future access. The old version cannot read the upgraded file.
+
+**Paste** from Pinned with Return, or use ⌃1–9. Slots stay numbered when other pins are deleted. New pins fill the lowest free number. If macOS Spaces or another app takes the shortcut, use Pinned instead. Authentication is required for each paste. Verify the app in the prompt. Ripple cannot verify the website. Text is inserted as plain text via Accessibility and some fields reject this operation. Image transfers are off by default. Choose **Allow Protected Image Transfers** only when you accept brief exposure on the local clipboard. Approval resets on lock, sleep, shielding, pause or quit. A changed destination, cancellation or failed authentication stops delivery.
 
 ### Search, transform and present
 
 Fuzzy search accepts ordered letters in the first 512 characters, while literal matching covers the whole clip. Separate terms with spaces. For ordinary text, **Developer Tools** copies the transformed result without modifying the saved source. JSON conversion reserializes arrays and objects and can change key order, duplicate keys or number formatting. Base64 decoding expects UTF-8. No tool runs shell commands.
 
-**Screen Shield** in the menu closes Ripple’s picker and blocks shortcuts until disabled. Use it before presenting. It cannot suppress screenshots of a destination or reliably detect every capture. Pause collection separately if needed.
+**Screen Shield** in the menu closes Ripple’s picker and blocks shortcuts until disabled. Use it before presenting. It cannot suppress screenshots of a destination or reliably detect every capture. It pauses collection and skips the last copy on return.
+
+### App exclusions
+
+Choose **Exclude Apps from History** and check a running app to exclude. Uncheck its entry to allow it again. Existing clips remain. Source identification is best effort. Pause Ripple when switching rapidly between sensitive apps.
 
 ### Privacy Mode
 

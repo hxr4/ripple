@@ -6,7 +6,7 @@
 
 Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
-[Download](https://github.com/hxr4/ripple/releases/latest) · [About](docs/about.md) · [Keyboard shortcuts](docs/guide.md) · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Security review](docs/privacy-review.md)
+[Download](https://github.com/hxr4/ripple/releases/latest) · [About](docs/about.md) · [Keyboard shortcuts](docs/guide.md) · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Security review](docs/privacy-review.md) · [Release checks](docs/build-10-audit.md)
 
 <img src="docs/assets/picker.png" width="636" alt="Ripple showing Privacy on, one temporary pin and one permanent pin">
 
@@ -20,9 +20,11 @@ Copy a terminal command with **⌘C**. Keep working. When you need the command a
 
 **New in 3.4** — Keep a reusable string in **Permanent Pin 1**. Copy a second piece of text, focus a compatible field, press **⌃1** and authenticate with Touch ID. Ripple inserts the protected text directly. **⌘V** still pastes the second copy. The picker only shows a slot number or a name you choose. Right-click to pin, then use **⌘R** to rename.
 
-Each permanent pin has a separate Secure Enclave key. Changing fingerprints or Macs can make pins unreadable. Keep originals in a password manager. Protected text needs Accessibility and a field that accepts direct insertion. Protected images briefly use the local clipboard. The original copy can remain in other histories.
+Each permanent pin has a separate Secure Enclave key. Changing fingerprints or Macs can make pins unreadable. Keep originals in a password manager. Protected text needs Accessibility and a field that accepts direct insertion. Protected image transfers are off by default. Opting in allows brief use of the local clipboard. The original copy can remain in other histories.
 
-**Upgrading from 3.3?** Choose **Upgrade Permanent Pins** from the menu bar after checking your originals. Migration requires Touch ID and replaces the previous file. Read the [upgrade guide](docs/guide.md) first.
+**Working with sensitive data?** Use **New Secure Pin** from the menu bar to type a value without copying it. Exact repeats of protected values stay out of history across restarts. **Exclude Apps from History** lets you exclude tools such as Terminal. These controls leave normal ⌘C and ⌘V alone.
+
+**Upgrading from 3.3 or an early 3.4 build?** Choose **Upgrade Permanent Pins** from the menu bar after checking your originals. With existing pins, Ripple waits to collect history until you authorize verification and conversion with Touch ID. Read the [upgrade guide](docs/guide.md) first.
 
 [Compare Ripple with Spotlight, Maccy, Paste, Raycast and CopyLocker](docs/comparison.md).
 
@@ -42,7 +44,7 @@ If you only need the last thing you copied, ordinary paste is already the fastes
 | Keep a few items handy during a task | **⌘P** toggles a temporary pin or unpins the selection. Right-click for both pin types. |
 | Find a named pin | **⌘R** renames without changing the paste. Fuzzy search ranks close matches first. |
 | Transform text | Right-click → **Developer Tools** for JSON, Base64, URL components, trimming and case conversion. |
-| Present your screen | Turn on **Screen Shield** to close the picker and block shortcuts. Automatic sharing detection has limits. |
+| Present your screen | Turn on **Screen Shield** to close the picker, pause collection and block shortcuts. Automatic sharing detection has limits. |
 
 ## Install
 

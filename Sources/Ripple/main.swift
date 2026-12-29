@@ -33,6 +33,8 @@ func shortcut(_ next: EventHandlerCallRef?, _ event: EventRef?, _ ref: UnsafeMut
 
 final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
   let h = History()
+  var allowImageTransfer = false
+  var secureDialog: NSAlert?
   var shield = UserDefaults.standard.bool(forKey: "screenShield")
   var slotKeys = [Int: EventHotKeyRef]()
   var auth: LAContext?
@@ -89,8 +91,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     var spec = EventTypeSpec(
       eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
     InstallEventHandler(GetApplicationEventTarget(), shortcut, 1, &spec, nil, nil)
-    h.pinsChanged = { [weak self] in self?.registerSlots() }
+    h.pinsChanged = { [weak self] in
+      self?.registerSlots()
+      self?.startPolling()
+    }
+    h.setShield(sharing)
     h.restorePins()
+    for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
+      DistributedNotificationCenter.default().addObserver(
+        self, selector: #selector(lockChanged(_:)), name: Notification.Name(name), object: nil)
+    }
     register()
     h.ready = CGPreflightPostEventAccess()
     let center = NSWorkspace.shared.notificationCenter
@@ -115,7 +125,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       UnregisterEventHotKey(key)
       hotKey = nil
     }
-    guard !shield, !h.paused, !h.suspended else { return }
+    guard !h.shielded, !shield, !h.paused, !h.suspended else { return }
     let identifier = EventHotKeyID(signature: 0x5250_504C, id: 1)
     RegisterEventHotKey(
       UInt32(kVK_ANSI_V), UInt32(optionKey), identifier, GetApplicationEventTarget(), 0, &hotKey)
@@ -137,11 +147,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
   }
   func startPolling() {
     polling?.invalidate()
-    guard !h.paused, !h.suspended, h.automatic else { return }
+    guard !h.shielded, h.canCollect, !h.paused, !h.suspended, h.automatic else { return }
     polling = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: true) { _ in self.h.capture() }
     polling?.tolerance = 0.09
   }
   func menuNeedsUpdate(_ menu: NSMenu) {
+    if sharing != h.shielded { displayChanged() }
     h.ready = CGPreflightPostEventAccess()
     menu.removeAllItems()
     func add(_ title: String, _ action: Selector) -> NSMenuItem {
@@ -150,7 +161,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       menu.addItem(item)
       return item
     }
-    if !shield { _ = add("Open Ripple    ⌥V", #selector(openMenu)) }
+    if !h.shielded { _ = add("Open Ripple    ⌥V", #selector(openMenu)) }
     if !h.ready {
       _ = add("Set Up Automatic Paste…", #selector(enable))
     } else {
@@ -167,7 +178,37 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     add("Automatically Save Text", #selector(toggleAutomatic)).state =
       h.automatic ? .on : .off
     add("Screen Shield", #selector(toggleShield)).state = shield ? .on : .off
-    if h.legacy { _ = add("Upgrade Permanent Pins…", #selector(migratePins)) }
+    if h.legacy {
+      _ = add("History Paused • Upgrade Permanent Pins…", #selector(migratePins))
+    } else if h.unavailable {
+      _ = add("History Paused • Retry Keychain", #selector(retryPins))
+    } else if !h.shielded {
+      _ = add("New Secure Pin…", #selector(createSecurePin))
+      add("Allow Protected Image Transfers", #selector(imagePermission)).state =
+        allowImageTransfer ? .on : .off
+    }
+    let excluded = NSMenu()
+    let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+    var apps = [String: String]()
+    for app in running {
+      guard let id = app.bundleIdentifier?.lowercased(), !Privacy.blockedSource(id) else {
+        continue
+      }
+      apps[id] = app.localizedName ?? id
+    }
+    for id in h.excludedApps where apps[id] == nil { apps[id] = id }
+    for (id, title) in apps.sorted(by: {
+      $0.value.localizedStandardCompare($1.value) == .orderedAscending
+    }) {
+      let item = NSMenuItem(title: title, action: #selector(toggleExcluded(_:)), keyEquivalent: "")
+      item.target = self
+      item.representedObject = id
+      item.state = h.excludedApps.contains(id) ? .on : .off
+      excluded.addItem(item)
+    }
+    let block = NSMenuItem(title: "Exclude Apps from History", action: nil, keyEquivalent: "")
+    block.submenu = excluded
+    menu.addItem(block)
     let options = NSMenu()
     for (n, title) in zip(
       History.intervals, ["15 minutes", "1 hour", "6 hours", "24 hours", "Until sleep or quit"])
@@ -209,6 +250,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     if let url = Bundle.main.url(forResource: "PRIVACY", withExtension: "txt") {
       NSWorkspace.shared.open(url)
     }
+  }
+  @objc func lockChanged(_ event: Notification) {
+    if event.name.rawValue == "com.apple.screenIsLocked" {
+      cancelSecure()
+      hide()
+      h.suspend("lock")
+    } else {
+      h.resume("lock")
+    }
+    register()
+    startPolling()
   }
   @objc func sessionChanged(_ notification: Notification) {
     cancelSecure()
@@ -258,6 +310,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
         failure.messageText = "History was not cleared"
         failure.informativeText = h.message
         failure.runModal()
+      } else {
+        startPolling()
       }
     }
   }
@@ -296,7 +350,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     h.endViewing()
   }
   func show() {
-    guard auth == nil, !h.suspended, !sharing else {
+    guard secureDialog == nil, auth == nil, !h.suspended, !sharing else {
       NSSound.beep()
       return
     }
@@ -316,6 +370,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
         h.message = "Allow clipboard access in System Settings"
       }
     }
+    if !h.canCollect { h.message = "History paused • Check the Ripple menu for pin setup" }
     if h.paused { h.message = "Paused • Resume from the menu bar" }
     if hotKey == nil && !h.paused { h.message = "⌥V unavailable • Check Keyboard Shortcuts" }
     let view = NSHostingView(
@@ -380,6 +435,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     }
   }
   func handle(_ e: NSEvent) -> Bool {
+    if h.pending != nil {
+      if e.keyCode == 53 { h.pending = nil }
+      return true
+    }
     if h.editing != nil {
       switch e.keyCode {
       case 53:

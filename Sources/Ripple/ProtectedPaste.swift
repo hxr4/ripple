@@ -8,7 +8,7 @@ extension Controller {
     for key in slotKeys.values { UnregisterEventHotKey(key) }
     slotKeys.removeAll()
     h.shortcuts = []
-    guard !h.paused, !h.suspended, !shield else { return }
+    guard !h.shielded, !h.paused, !h.suspended, !shield else { return }
     let codes = [
       kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7,
       kVK_ANSI_8, kVK_ANSI_9,
@@ -35,20 +35,78 @@ extension Controller {
       }
   }
   @objc func displayChanged() {
-    if sharing {
-      hide()
-      cancelSecure()
-    }
+    let hidden = sharing
+    guard hidden != h.shielded else { return }
+    hide()
+    cancelSecure()
+    h.setShield(hidden)
+    register()
+    startPolling()
   }
   @objc func toggleShield() {
     shield.toggle()
     UserDefaults.standard.set(shield, forKey: "screenShield")
+    displayChanged()
+  }
+  @objc func retryPins() {
+    h.restorePins()
+    h.count = NSPasteboard.general.changeCount
+    startPolling()
+  }
+  @objc func toggleExcluded(_ sender: NSMenuItem) {
+    if let id = sender.representedObject as? String { h.toggleExcluded(id) }
+  }
+  @objc func imagePermission() {
+    if allowImageTransfer {
+      allowImageTransfer = false
+      clearImage()
+      return
+    }
+    let alert = NSAlert()
+    alert.messageText = "Allow image transfers until lock or quit?"
+    alert.informativeText =
+      "After Touch ID, a protected image replaces the local clipboard. Other apps may read it before Ripple clears it after 1.5 seconds. A crash can prevent cleanup. Protected text never uses this transfer."
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Allow")
+    if alert.runModal() == .alertSecondButtonReturn && !sharing && !h.suspended {
+      allowImageTransfer = true
+    }
+  }
+  @objc func createSecurePin() {
+    guard !sharing, !h.suspended, auth == nil, secureDialog == nil, h.canCollect else { return }
     hide()
-    cancelSecure()
-    register()
+    let a = NSAlert()
+    a.messageText = "New secure pin"
+    a.informativeText =
+      "Type the value directly. Only the name appears in Ripple. Changing fingerprints or Macs can make the value unrecoverable. Keep a backup elsewhere."
+    let name = NSTextField(frame: NSRect(x: 0, y: 38, width: 320, height: 26))
+    name.placeholderString = "Visible name (optional)"
+    let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 26))
+    field.placeholderString = "Private value"
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 65))
+    view.addSubview(name)
+    view.addSubview(field)
+    a.accessoryView = view
+    a.addButton(withTitle: "Save Pin")
+    a.addButton(withTitle: "Cancel")
+    a.window.initialFirstResponder = field
+    a.window.sharingType = .none
+    secureDialog = a
+    defer {
+      field.stringValue = ""
+      name.stringValue = ""
+      secureDialog = nil
+    }
+    guard a.runModal() == .alertFirstButtonReturn, !sharing, !h.suspended else { return }
+    do { try h.createSecret(field.stringValue, name: name.stringValue) } catch {
+      field.stringValue = ""
+      notice("Pin not saved. Check the name, size, duplicate pins, Touch ID and Keychain.")
+    }
   }
   @objc func retentionChanged(_ sender: NSMenuItem) { h.retention = sender.tag }
   func cancelSecure() {
+    if let dialog = secureDialog, NSApp.modalWindow === dialog.window { NSApp.abortModal() }
+    allowImageTransfer = false
     auth?.invalidate()
     auth = nil
     clearImage()
@@ -129,6 +187,10 @@ extension Controller {
     }
   }
   @objc func migratePins() {
+    if h.paused {
+      notice("Resume Ripple in the menu before upgrading pins.")
+      return
+    }
     hide()
     let a = NSAlert()
     a.messageText = "Protect existing pins with Touch ID?"
@@ -137,7 +199,11 @@ extension Controller {
     a.addButton(withTitle: "Upgrade")
     a.addButton(withTitle: "Cancel")
     if a.runModal() == .alertFirstButtonReturn {
-      authenticate("upgrade permanent pins on this Mac") { _ in try self.h.upgrade() }
+      authenticate("verify and upgrade permanent pins on this Mac") { context in
+        try self.h.upgrade(
+          using: context, allowed: { self.auth === context && !self.sharing && !self.h.suspended })
+        self.startPolling()
+      }
     }
   }
 
@@ -176,7 +242,7 @@ extension Controller {
   }
 
   func pasteSlot(_ number: Int) {
-    guard auth == nil, !sharing, !h.paused, !h.suspended,
+    guard secureDialog == nil, auth == nil, !sharing, !h.paused, !h.suspended,
       let slot = h.slots.first(where: { $0.number == number }),
       let destination = panel.isVisible ? target : NSWorkspace.shared.frontmostApplication
     else {
@@ -184,6 +250,12 @@ extension Controller {
       return
     }
     hide()
+    if slot.image == true && !allowImageTransfer {
+      notice(
+        "Protected images require temporary clipboard access. Choose Allow Protected Image Transfers in the Ripple menu."
+      )
+      return
+    }
     let pid = destination.processIdentifier
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
       notice("The destination app changed. Focus a field and try again.")
@@ -199,8 +271,10 @@ extension Controller {
       let same = active ? self.focused(pid).map { CFEqual(field, $0) } : nil
       return DeliveryFocus.decision(originalApp: active, originalField: same, elapsed: elapsed)
     }
+    let action =
+      slot.image == true ? "replace the local clipboard briefly and paste image" : "paste pin"
     authenticate(
-      "paste pin \(number) into \(destination.localizedName ?? "the current app")", focus: check
+      "\(action) \(number) into \(destination.localizedName ?? "the current app")", focus: check
     ) { context in
       let payload = try slot.unlock(using: context)
       guard check(.milliseconds(100)) == .ready else {
@@ -208,6 +282,7 @@ extension Controller {
         return
       }
       if let image = payload.data {
+        guard self.allowImageTransfer, slot.image == true else { return }
         guard CGPreflightPostEventAccess() else {
           self.notice(
             "Image paste requires keyboard event access. Use Set Up Automatic Paste in the Ripple menu."
@@ -248,8 +323,9 @@ extension Controller {
       event?.flags = .maskCommand
       event?.postToPid(pid)
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-      if self.imageChange == change { self.clearImage() }
+    let cleanup = Timer(timeInterval: 1.5, repeats: false) { [weak self] _ in
+      if self?.imageChange == change { self?.clearImage() }
     }
+    RunLoop.main.add(cleanup, forMode: .common)
   }
 }

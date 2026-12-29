@@ -22,6 +22,12 @@ Each slot uses a fresh Secure Enclave P-256 key restricted to private-key use wi
 
 Protected text uses direct Accessibility insertion after checking the destination process and element. A compromised app can lie about focus. Protected images use the clipboard briefly. Screen Shield is a manual control because [Apple’s legacy window flag](https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum/none) cannot guarantee capture exclusion.
 
+## Release hardening
+
+The catalog contains an HMAC-SHA256 tag for each protected value. A domain-separated HKDF key derived from the Keychain secret enables exact repeat checks. This trades some protection against offline guessing after Keychain compromise for suppression across launches. Existing collections are verified with Touch ID before replacement. If the comparison data is unavailable, collection waits and macOS copy and paste remain available.
+
+Use secure entry to avoid the original clipboard copy. Exclusions supplement source markers. Direct entry does not establish trust in a destination. Image delivery requires a separate opt-in. Screen Shield also pauses collection. No capture flag prevents all screenshots.
+
 ## How to verify
 
 The isolated test binary uses a software key fixture under RIPPLE_TESTS. Distribution builds use only Secure Enclave keys. Run `./scripts/test-hardware.sh` with Touch ID enrolled to verify unauthenticated decryption is denied. On a real Mac verify that canceling authentication sends nothing, a successful text paste leaves the clipboard unchanged, reselection prompts again, focus changes cancel delivery, and slot assignments survive relaunch. Use harmless text only.

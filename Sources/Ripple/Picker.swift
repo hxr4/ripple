@@ -136,7 +136,9 @@ struct PickerView: View {
         if c.slot != nil {
           Button("Paste with Touch ID") { choose(c, false, false) }
           Divider()
-          Button("Delete Permanent Pin", role: .destructive) { h.remove(c) }
+          Button("Delete Permanent Pin", role: .destructive) {
+            h.pending = .init(id: c.id, deleting: true)
+          }
         } else {
           Button("Preview") {
             h.selection = i
@@ -147,17 +149,7 @@ struct PickerView: View {
             Menu("Developer Tools • Copy Result") {
               ForEach(DeveloperTool.allCases, id: \.self) { tool in
                 Button(tool.rawValue) {
-                  guard let result = tool.transform(c.title), !result.isEmpty else {
-                    h.message = "Invalid input for this tool"
-                    return
-                  }
-                  guard !h.privacyOn || !Privacy.sensitive(result) else {
-                    h.message = "Potentially sensitive result skipped"
-                    return
-                  }
-                  choose(
-                    Clip(id: UUID().uuidString, title: result, origin: "Developer Tools"), true,
-                    true)
+                  if let output = h.toolOutput(tool, for: c) { choose(output, true, true) }
                 }
               }
             }
@@ -173,7 +165,8 @@ struct PickerView: View {
           }
           Divider()
           Button("Temporary Pin") { h.setPin(c, .temporary) }.disabled(c.pinKind == .temporary)
-          Button("Permanent Pin") { h.setPin(c, .permanent) }.disabled(c.pinKind == .permanent)
+          Button("Permanent Pin…") { h.pending = .init(id: c.id, deleting: false) }.disabled(
+            c.pinKind == .permanent)
           if c.file == nil {
             if c.pinned { Button("Unpin") { h.setPin(c, .none) } }
             Divider()
@@ -292,16 +285,27 @@ struct PickerView: View {
   }
   var footer: some View {
     HStack(spacing: 17) {
-      if h.editing != nil {
+      if let request = h.pending {
+        Text(
+          request.deleting
+            ? "Delete this permanent pin? This cannot be undone."
+            : "Changing fingerprints or Macs can lock you out. Keep a backup."
+        ).font(.system(size: 11)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        Spacer()
+        Button("Cancel") { h.pending = nil }.buttonStyle(.plain)
+        Button(request.deleting ? "Delete" : "Save Pin") { h.confirmAction() }.buttonStyle(
+          .borderedProminent
+        ).tint(request.deleting ? Color.red : Color.blue)
+      } else if h.editing != nil {
         Text("↩  Save name     esc  Cancel     •     Names are visible in search")
+      } else if !h.message.isEmpty {
+        Text(h.message).lineLimit(1)
       } else if let c = h.current, c.slot != nil {
         Label("Locked", systemImage: "lock.fill")
         Spacer()
         Button("⌘R  Rename") { h.beginRename(c) }.buttonStyle(.plain)
         Button("↩  Paste with Touch ID") { choose(c, false, false) }.buttonStyle(.plain)
           .foregroundStyle(.white)
-      } else if !h.message.isEmpty {
-        Text(h.message).lineLimit(1)
       } else {
         Text(h.automatic ? "Auto • Text" : "Manual • ⌘S Save").help(
           "⌘S saves text or an image. ⇧⌘S also keeps supported formatting.")
@@ -330,10 +334,10 @@ struct PickerView: View {
     let rows = h.rows
     let height = Self.height(rows.count, h.expanded)
     return VStack(spacing: 10) {
-      search.opacity(shown ? 1 : 0).scaleEffect(shown ? 1 : 0.975)
+      search.disabled(h.pending != nil).opacity(shown ? 1 : 0).scaleEffect(shown ? 1 : 0.975)
       VStack(spacing: 0) {
-        tabs(rows.count)
-        content(rows).frame(height: height - 170)
+        tabs(rows.count).disabled(h.pending != nil)
+        content(rows).disabled(h.pending != nil).frame(height: height - 170)
         footer
       }.disabled(h.editing != nil).surface(24).opacity(listed ? 1 : 0)
         .scaleEffect(x: listed ? 1 : 0.985, y: listed ? 1 : 0.91, anchor: .top)

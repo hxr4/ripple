@@ -24,8 +24,9 @@ struct SessionVault {
       richType = clip.richType.rawValue
       id = clip.id
     }
-    func clip(date: Date, pin: PinKind) -> Clip {
-      let preview = data.flatMap { thumbnail(CGImageSourceCreateWithData($0 as CFData, nil)) }
+    func clip(date: Date, pin: PinKind, cached: NSImage? = nil) -> Clip {
+      let preview =
+        cached ?? data.flatMap { thumbnail(CGImageSourceCreateWithData($0 as CFData, nil)) }
       return Clip(
         id: id, title: title, origin: origin, date: date, data: data, type: .init(type),
         preview: preview, pinKind: pin, rich: rich, richType: .init(richType), alias: alias)
@@ -102,15 +103,17 @@ struct SessionVault {
     entries = list
     return true
   }
-  func open() -> [Clip] {
-    entries.compactMap { entry in
+  func open(reusing clips: [Clip] = []) -> [Clip] {
+    let thumbnails = Dictionary(
+      uniqueKeysWithValues: clips.compactMap { c in c.preview.map { (c.id, $0) } })
+    return entries.compactMap { entry in
       autoreleasepool {
         guard
           let bytes = try? AES.GCM.open(
             entry.box, using: encryptionKey, authenticating: entry.index),
           let value = try? PropertyListDecoder().decode(Payload.self, from: bytes)
         else { return nil }
-        return value.clip(date: entry.date, pin: entry.pin)
+        return value.clip(date: entry.date, pin: entry.pin, cached: thumbnails[value.id])
       }
     }
   }

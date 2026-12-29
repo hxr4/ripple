@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import ImageIO
+import LocalAuthentication
 import SwiftUI
 import Vision
 
@@ -73,10 +74,10 @@ enum SectionKind: String, CaseIterable {
 }
 
 final class History: ObservableObject {
-  @Published private(set) var items = [Clip]()
-  @Published var shots = [Clip]()
-  @Published var tab = SectionKind.history
-  @Published var query = ""
+  @Published private(set) var items = [Clip]() { didSet { cachedRows = nil } }
+  @Published var shots = [Clip]() { didSet { cachedRows = nil } }
+  @Published var tab = SectionKind.history { didSet { cachedRows = nil } }
+  @Published var query = "" { didSet { cachedRows = nil } }
   @Published var selection = 0
   @Published var message = ""
   @Published var expanded = false
@@ -118,37 +119,84 @@ final class History: ObservableObject {
   private(set) var slots = [PermanentPins.Slot]()
   private(set) var legacy = false
   var pinsChanged: (() -> Void)?
+  struct Pending {
+    let id: String
+    let deleting: Bool
+  }
+  @Published var pending: Pending?
+  func confirmAction() {
+    guard let request = pending else { return }
+    pending = nil
+    guard let c = (items + shots).first(where: { $0.id == request.id }) else {
+      message = "Selection no longer available"
+      return
+    }
+    if request.deleting && c.slot != nil {
+      remove(c)
+    } else if !request.deleting && c.slot == nil {
+      setPin(c, .permanent)
+    }
+  }
   @Published var editing: String?
   @Published var draft = ""
   @Published var shortcuts = Set<Int>()
-  private var promoted = [String: Data]()
-  private let duplicateKey = SymmetricKey(size: .bits256)
-  private func fingerprint(_ id: String) -> Data {
-    Data(HMAC<SHA256>.authenticationCode(for: Data(id.utf8), using: duplicateKey))
+  private var comparisonKey: SymmetricKey?
+  private(set) var unavailable = false
+  var canCollect: Bool { loaded && !legacy && !unavailable }
+  var excludedApps: [String] {
+    get { preferences.stringArray(forKey: "excludedApps") ?? [] }
+    set { preferences.set(Array(Set(newValue)).sorted(), forKey: "excludedApps") }
+  }
+  func toggleExcluded(_ bundle: String, board: NSPasteboard = .general) {
+    let id = bundle.lowercased()
+    excludedApps =
+      excludedApps.contains(id) ? excludedApps.filter { $0 != id } : excludedApps + [id]
+    count = board.changeCount
+    sessionEpoch += 1
+  }
+  func excluded(_ bundle: String?) -> Bool {
+    Privacy.blockedSource(bundle) || bundle.map { excludedApps.contains($0.lowercased()) } == true
+  }
+  func protects(_ id: String) -> Bool {
+    guard !slots.isEmpty else { return false }
+    guard let comparisonKey else { return true }
+    let tag = PermanentPins.tag(id, using: comparisonKey)
+    return slots.contains { $0.match == tag }
   }
   func restorePins() {
     guard !loaded else { return }
     do {
       let saved = try persistence.read()
+      guard saved.allSatisfy(\.indexed) else { throw PermanentPins.Failure.legacy }
+      let indexKey = saved.isEmpty ? nil : try persistence.comparisonKey(create: false)
       var candidate = vault
       try candidate.reserve(saved)
       slots = saved
+      comparisonKey = indexKey
       vault = candidate
       loaded = true
       legacy = false
+      unavailable = false
       pinsChanged?()
     } catch PermanentPins.Failure.legacy {
       legacy = true
-      message = "Upgrade old pins with Touch ID from the Ripple menu"
-    } catch { message = "Pins locked. Check Keychain access or file integrity." }
+      unavailable = false
+      message = "History paused • Upgrade pins from the Ripple menu"
+    } catch {
+      unavailable = true
+      message = "History paused • Check Keychain and reopen Ripple"
+    }
   }
-  func upgrade() throws {
+  func upgrade(using context: LAContext, board: NSPasteboard = .general, allowed: () -> Bool) throws
+  {
     guard legacy, !loaded else { return }
-    try persistence.migrate()
+    try persistence.migrate(using: context, stillAllowed: allowed)
     restorePins()
+    guard canCollect else { throw PermanentPins.Failure.unavailable }
+    count = board.changeCount
   }
   private func refresh() {
-    if viewing { items = vault.open() + slots.map(\.placeholder) }
+    if viewing { items = vault.open(reusing: items) + slots.map(\.placeholder) }
   }
   var storedCount: Int { vault.count + slots.count }
   private(set) var suspensions = Set<String>()
@@ -167,7 +215,7 @@ final class History: ObservableObject {
   }
 
   func beginViewing() {
-    guard !suspended else { return }
+    guard !suspended, !shielded else { return }
     restorePins()
     guard !suspended else { return }
     expire()
@@ -177,6 +225,7 @@ final class History: ObservableObject {
   func endViewing() {
     editing = nil
     draft = ""
+    pending = nil
     viewing = false
     items.removeAll()
     releaseShots()
@@ -195,6 +244,13 @@ final class History: ObservableObject {
     guard suspensions.remove(reason) != nil else { return }
     count = board.changeCount
     sessionEpoch += 1
+  }
+  private(set) var shielded = false
+  func setShield(_ value: Bool, board: NSPasteboard = .general) {
+    guard value != shielded else { return }
+    shielded = value
+    setPrivacy(true, board: board)
+    endViewing()
   }
   private(set) var paused = false
   static let intervals = [15, 60, 360, 1440, 0]
@@ -226,7 +282,8 @@ final class History: ObservableObject {
     loaded = true
     sessionEpoch += 1
     slots = []
-    promoted = [:]
+    comparisonKey = nil
+    unavailable = false
     legacy = false
     pinsChanged?()
     vault = SessionVault()
@@ -251,8 +308,10 @@ final class History: ObservableObject {
   var count: Int
   var generation = 0
   let limit = SessionVault.limit
+  private var cachedRows: [Clip]?
   var rows: [Clip] {
     guard viewing else { return [] }
+    if let cachedRows { return cachedRows }
     let source: [Clip]
     switch tab {
     case .history: source = items
@@ -261,14 +320,16 @@ final class History: ObservableObject {
     case .shots: source = shots
     case .pins: source = slots.map(\.placeholder) + items.filter { $0.pinKind == .temporary }
     }
-    return ClipSearch.match(source, query: query)
+    let result = ClipSearch.match(source, query: query)
+    cachedRows = result
+    return result
   }
   var current: Clip? {
     let r = rows
     return r.indices.contains(selection) ? r[selection] : nil
   }
   private func insert(_ value: Clip) -> Bool {
-    guard !promoted.values.contains(fingerprint(value.id)), vault.add(value) else { return false }
+    guard !protects(value.id), vault.add(value) else { return false }
     if viewing {
       refresh()
       selection = 0
@@ -276,6 +337,24 @@ final class History: ObservableObject {
     return true
   }
 
+  func toolOutput(_ tool: DeveloperTool, for c: Clip) -> Clip? {
+    guard !suspended, c.slot == nil, !c.isImage, items.contains(where: { $0.id == c.id }),
+      let result = tool.transform(c.title), !result.isEmpty
+    else {
+      message = "Invalid input for this tool"
+      return nil
+    }
+    let id = Clip.digest(Data(result.utf8))
+    guard !protects(id),
+      !filtering
+        || (!Privacy.sensitive(c.title, explicitOutput: true)
+          && !Privacy.sensitive(result, explicitOutput: true))
+    else {
+      message = "Potentially sensitive result skipped"
+      return nil
+    }
+    return Clip(id: id, title: result, origin: "Developer Tools")
+  }
   func beginRename(_ c: Clip) {
     guard c.file == nil else { return }
     expanded = false
@@ -291,7 +370,8 @@ final class History: ObservableObject {
     let text = String(draft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
     editing = nil
     draft = ""
-    guard !Privacy.sensitive(text) || text.isEmpty else {
+    guard text.isEmpty || (!Privacy.sensitive(text) && !protects(Clip.digest(Data(text.utf8))))
+    else {
       message = "Use a non-sensitive name"
       return
     }
@@ -320,31 +400,51 @@ final class History: ObservableObject {
     selection = rows.firstIndex(where: { $0.id == id }) ?? 0
   }
   func pin(_ c: Clip) { if c.slot == nil { setPin(c, c.pinned ? .none : .temporary) } }
+  func createSecret(_ text: String, name: String) throws {
+    guard canCollect, !shielded, !suspended, !text.isEmpty, text.utf8.count <= 65536 else {
+      throw PermanentPins.Failure.unavailable
+    }
+    let label = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+    guard
+      label.isEmpty
+        || (label != text && !Privacy.sensitive(label) && !protects(Clip.digest(Data(label.utf8))))
+    else { throw PermanentPins.Failure.malformed }
+    let c = Clip(
+      id: Clip.digest(Data(text.utf8)), title: text, origin: "Secure entry", pinKind: .permanent,
+      alias: label.isEmpty ? nil : label)
+    var candidate = vault
+    try savePermanent(c, into: &candidate)
+    vault = candidate
+    refresh()
+  }
+  private func savePermanent(_ value: Clip, into candidate: inout SessionVault) throws {
+    guard canCollect, !protects(value.id) else { throw PermanentPins.Failure.unavailable }
+    guard let number = (1...80).first(where: { n in !slots.contains { $0.number == n } }),
+      value.size <= limit / 2
+    else { throw PermanentPins.Failure.limit }
+    var slot = try PermanentPins.Slot(value, number: number)
+    let indexKey = try comparisonKey ?? persistence.comparisonKey(create: slots.isEmpty)
+    slot.index(value, using: indexKey)
+    let next = (slots + [slot]).sorted { $0.number < $1.number }
+    candidate.remove(value.id)
+    try candidate.reserve(next)
+    guard !suspended else { throw PermanentPins.Failure.unavailable }
+    try persistence.save(next)
+    comparisonKey = indexKey
+    slots = next
+    pinsChanged?()
+  }
   func setPin(_ c: Clip, _ kind: PinKind) {
     guard !suspended, c.slot == nil,
       var value = (c.file == nil ? items.first(where: { $0.id == c.id }) : materialize(c)),
-      value.pinKind != kind, !promoted.values.contains(fingerprint(value.id))
+      value.pinKind != kind, !protects(value.id)
     else { return }
     var candidate = vault
     if c.file != nil { value.date = Date() }
     value.pinKind = kind
     do {
       if kind == .permanent {
-        guard loaded else {
-          message = "Unlock or upgrade existing pins first"
-          return
-        }
-        guard let number = (1...80).first(where: { n in !slots.contains { $0.number == n } }),
-          value.size <= limit / 2
-        else { throw PermanentPins.Failure.limit }
-        let slot = try PermanentPins.Slot(value, number: number)
-        let next = (slots + [slot]).sorted { $0.number < $1.number }
-        candidate.remove(value.id)
-        try candidate.reserve(next)
-        try persistence.save(next)
-        promoted[slot.id] = fingerprint(value.id)
-        slots = next
-        pinsChanged?()
+        try savePermanent(value, into: &candidate)
       } else if c.file != nil {
         guard candidate.add(value) else { throw PermanentPins.Failure.limit }
       } else {
@@ -372,7 +472,7 @@ final class History: ObservableObject {
         return
       }
       slots = next
-      promoted[c.id] = nil
+      if slots.isEmpty { comparisonKey = nil }
       pinsChanged?()
     } else {
       vault.remove(c.id)
@@ -386,7 +486,8 @@ final class History: ObservableObject {
   func capture(_ pb: NSPasteboard = .general, manual: Bool = false, formatted: Bool = false) -> Bool
   {
     checkPrivacy(board: pb)
-    guard !paused, !suspended, manual || automatic else { return false }
+    if !loaded && !legacy && !unavailable { restorePins() }
+    guard canCollect, !shielded, !paused, !suspended, manual || automatic else { return false }
     let n = pb.changeCount
     guard manual || n != count else { return false }
     count = n
@@ -398,14 +499,14 @@ final class History: ObservableObject {
         && (manual || automatic) && captureGeneration == generation
     }
     let app = NSWorkspace.shared.frontmostApplication
-    guard !Privacy.blockedSource(app?.bundleIdentifier),
+    guard !excluded(app?.bundleIdentifier),
       let types = pb.types, !Privacy.blockedTypes(types),
       let entries = pb.pasteboardItems, entries.count == 1,
       let entry = entries.first, !Privacy.blockedTypes(entry.types),
       stillAllowed()
     else { return false }
     if types.contains(Privacy.sourceType) || entry.types.contains(Privacy.sourceType) {
-      guard let source = entry.string(forType: Privacy.sourceType), !Privacy.blockedSource(source)
+      guard let source = entry.string(forType: Privacy.sourceType), !excluded(source)
       else { return false }
     }
     guard stillAllowed() else { return false }
@@ -468,9 +569,9 @@ final class History: ObservableObject {
     return value
   }
   func write(_ c: Clip, plain: Bool = false, to pb: NSPasteboard = .general) -> Bool {
-    guard !suspended else { return false }
-    guard c.pinKind != .permanent, !promoted.values.contains(fingerprint(c.id)),
-      let value = materialize(c)
+    guard !shielded, !suspended else { return false }
+    guard c.pinKind != .permanent, !protects(c.id),
+      let value = materialize(c), !protects(value.id)
     else { return false }
     pb.clearContents()
     let ok =

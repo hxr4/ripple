@@ -27,7 +27,10 @@ enum Privacy {
     ].contains { name.contains($0) }
   }
 
-  private static let patterns = [
+  private static let contextual = [
+    #"(?i)\b(?:sshpass\s+(?:-[^\s]+\s+){0,4}-p|--(?:password|passphrase|auth-token|api-key)|(?:mysql|mysqldump)\s+-p)\s*=?\s*\S+"#,
+    #"(?im)(?:^|[\s\"'])(?:x[-_])?(?:auth|authorization|auth[-_]token|client[-_]secret|api[-_]key|session[-_]id|access[-_]token)\s*[\"']?\s*[:=]\s*\S+"#,
+    #"(?i)\b(?:your\s+|login\s+|security\s+|verification\s+|one[- ]time\s+)?(?:code|otp|pin)\s*(?:is\s+|[:=]\s*)[0-9]{4,10}\b|\b[0-9]{4,10}\s+is\s+your\s+(?:code|otp|pin)\b"#,
     // Whole lines containing typical credential assignments, HTTP headers and CLI options.
     #"(?i)(?:password|passwd|passphrase|pwd|passcode|pin|otp|api[ _-]?key|access[ _-]?key(?:[ _-]?id)?|secret(?:[ _-]?key)?|token|authorization|cookie|private[ _-]?key|client[ _-]?secret|recovery[ _-]?(?:code|phrase)|seed[ _-]?phrase|signature|x-amz-credential)["']?\s{0,32}(?:[:=]|\bis\s|\s+\S)"#,
     #"(?i)\b(?:bearer|basic)\s+[a-z0-9+/_=.\-]{6,}"#,
@@ -39,12 +42,14 @@ enum Privacy {
     #"eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}"#,
     #"(?i)\b(?:verification|security|login|one[ -]?time|authentication)\s+(?:code|password)\b"#,
     #"(?<![0-9])(?:[0-9][ -]?){13,19}(?![0-9])"#,
+  ].map { try! NSRegularExpression(pattern: $0) }
+  private static let opaque = [
     #"(?i)(?<![a-f0-9])[a-f0-9]{32,}(?![a-f0-9])"#,
     #"[A-Za-z0-9_+/=-]{32,}"#,
   ].map { try! NSRegularExpression(pattern: $0) }
 
-  static func sensitive(_ text: String) -> Bool {
-    guard !text.isEmpty, text.utf8.count <= 65536 else { return true }
+  static func sensitive(_ text: String, explicitOutput: Bool = false) -> Bool {
+    guard !text.isEmpty, text.utf8.count <= (explicitOutput ? 196608 : 65536) else { return true }
     let normalized = text.precomposedStringWithCompatibilityMapping
       .components(
         separatedBy: CharacterSet.controlCharacters.subtracting(.whitespacesAndNewlines)
@@ -56,8 +61,14 @@ enum Privacy {
     {
       return true
     }
+    if normalized.utf8.count == 36, UUID(uuidString: normalized) != nil { return false }
     let range = NSRange(normalized.startIndex..., in: normalized)
-    if patterns.contains(where: { $0.firstMatch(in: normalized, range: range) != nil }) {
+    if contextual.contains(where: { $0.firstMatch(in: normalized, range: range) != nil }) {
+      return true
+    }
+    // Explicit transforms do not enter history. Encoded output is often opaque by design.
+    if explicitOutput { return false }
+    if opaque.contains(where: { $0.firstMatch(in: normalized, range: range) != nil }) {
       return true
     }
     // Reject compact PINs and password-like standalone values. Ordinary words
@@ -73,8 +84,10 @@ enum Privacy {
         // Avoid rejecting ordinary addresses, release filenames and semantic
         // versions just because they contain punctuation and digits.
         if normalized.range(
-          of: #"^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"#, options: .regularExpression)
-          != nil
+          of: #"^(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,24}$"#, options: .regularExpression) != nil
+          || normalized.range(
+            of: #"^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"#, options: .regularExpression)
+            != nil
           || normalized.range(of: #"^v?[0-9]+(?:\.[0-9]+){1,3}$"#, options: .regularExpression)
             != nil
           || normalized.range(
@@ -82,6 +95,16 @@ enum Privacy {
             options: .regularExpression) != nil
         {
           return false
+        }
+        if normalized.first == "{" || normalized.first == "[" {
+          if (try? JSONSerialization.jsonObject(with: Data(normalized.utf8))) != nil {
+            return false
+          }
+        }
+        if normalized.contains("%"), let decoded = normalized.removingPercentEncoding,
+          decoded != normalized, decoded.contains(where: \.isWhitespace)
+        {
+          return sensitive(decoded, explicitOutput: true)
         }
         let letters = normalized.contains(where: \.isLetter)
         let symbol = normalized.contains { !$0.isLetter && !$0.isNumber && !"._-/".contains($0) }

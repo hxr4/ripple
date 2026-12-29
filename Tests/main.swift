@@ -364,10 +364,9 @@ locked.beginViewing()
 precondition(locked.items.isEmpty && !locked.message.isEmpty)
 let imageBytes = try Data(contentsOf: store.file)
 stage("unrelated item")
-precondition(locked.capture(board))
-locked.setPin(locked.current!, .permanent)
+precondition(!locked.capture(board))
 let preserved = try Data(contentsOf: store.file)
-precondition(preserved == imageBytes && !locked.current!.pinned)
+precondition(preserved == imageBytes && locked.items.isEmpty)
 try Data("invalid file".utf8).write(to: store.file)
 let unavailable = fresh()
 precondition(unavailable.items.isEmpty && !unavailable.message.isEmpty)
@@ -426,7 +425,7 @@ let oldBytes = try AES.GCM.seal(
 try oldBytes.write(to: store.file)
 let upgrade = fresh()
 precondition(upgrade.legacy && upgrade.items.isEmpty)
-try upgrade.upgrade()
+try upgrade.upgrade(using: LAContext(), board: board, allowed: { true })
 let migrated = try fresh().slots[0].unlock(using: LAContext())
 precondition(migrated.title == "migration fixture" && fresh().current?.title == "Permanent pin 1")
 precondition(DeveloperTool.compact.transform("{ \"ok\": true }") == "{\"ok\":true}")
@@ -472,3 +471,119 @@ precondition(
 precondition(
   DeliveryFocus.decision(originalApp: false, originalField: true, elapsed: .seconds(2)) == .cancel)
 print("Delayed focus restoration, field change and timeout checks passed")
+
+// Regression cases from the build 9 audit. Only private pasteboards and generated fixtures.
+let release = fresh()
+precondition(release.clear(board))
+release.setCapture(automatic: true, paused: false, board: board)
+for fixture in [
+  "sshpass -p 'demo123!' ssh example.invalid", "X-Auth: sample-secret-value", "Your code is 123456",
+  "123456 is your code", "--password demo123", "mysql -pdummy",
+] {
+  stage(fixture)
+  let n = board.changeCount
+  precondition(
+    !release.capture(board) && !release.capture(board, manual: true),
+    "Sensitive context admitted: \(fixture)")
+  precondition(board.changeCount == n && board.string(forType: .string) == fixture)
+}
+for fixture in [
+  "dev1.example.test", "123e4567-e89b-12d3-a456-426614174000", "git status --short", "{\"a\":true}",
+  "hello%20world", "ssh user@example.invalid", "four ordinary words here",
+] {
+  stage(fixture)
+  precondition(release.capture(board), "False positive: \(fixture)")
+}
+release.toggleExcluded("Local.Test.Editor", board: board)
+stage("excluded")
+board.setString("local.test.editor", forType: Privacy.sourceType)
+precondition(!release.capture(board) && !release.capture(board, manual: true))
+precondition(fresh().excluded("LOCAL.TEST.EDITOR"))
+release.toggleExcluded("local.test.editor", board: board)
+stage("allowed")
+board.setString("local.test.editor", forType: Privacy.sourceType)
+precondition(release.capture(board))
+release.setShield(true, board: board)
+stage("during sharing")
+precondition(!release.capture(board) && !release.capture(board, manual: true))
+release.setShield(false, board: board)
+release.beginViewing()
+precondition(!release.capture(board))
+stage("after sharing")
+precondition(release.capture(board))
+let normalInputs: [DeveloperTool: String] = [
+  .pretty: "{\"a\":true}", .compact: "{ \"a\": true }", .upper: "test value", .lower: "TEST VALUE",
+  .strip: " test value ", .url: "hello world", .unurl: "hello%20world", .encode: "Hello world",
+  .decode: "SGVsbG8gd29ybGQ=",
+]
+for tool in DeveloperTool.allCases {
+  let input = normalInputs[tool]!
+  if tool == .decode { release.setPrivacy(false, board: board) }
+  stage(input)
+  precondition(release.capture(board))
+  release.setPrivacy(true, board: board)
+  let result = release.toolOutput(tool, for: release.current!)
+  precondition(result?.title == tool.transform(input), "Tool failed: \(tool)")
+  precondition(release.write(result!, to: board) && !release.capture(board))
+}
+release.setPrivacy(false, board: board)
+stage(Data("password=fixture".utf8).base64EncodedString())
+precondition(release.capture(board))
+release.setPrivacy(true, board: board)
+precondition(release.toolOutput(.decode, for: release.current!) == nil)
+print(
+  "Context filters, clipboard preservation, normal copies, exclusions, shield and all nine tool actions passed"
+)
+precondition(release.clear(board))
+let phrase = "copper river empty garden"
+stage("unchanged system copy")
+let n = board.changeCount
+try release.createSecret(phrase, name: "Lab account")
+precondition(board.changeCount == n && release.items.count == 1 && release.current!.slot == 1)
+let relaunched = fresh()
+for enabled in [true, false] {
+  relaunched.setPrivacy(enabled, board: board)
+  stage(phrase)
+  precondition(!relaunched.capture(board) && !relaunched.capture(board, manual: true))
+  precondition(board.string(forType: .string) == phrase)
+}
+relaunched.query = "copper"
+precondition(relaunched.rows.isEmpty)
+relaunched.query = ""
+relaunched.pending = .init(id: relaunched.current!.id, deleting: true)
+precondition(fresh().slots.count == 1)
+relaunched.pending = nil
+precondition(fresh().slots.count == 1)
+relaunched.pending = .init(id: relaunched.current!.id, deleting: true)
+relaunched.confirmAction()
+precondition(fresh().slots.isEmpty)
+stage(phrase)
+precondition(relaunched.capture(board))
+relaunched.pending = .init(id: relaunched.current!.id, deleting: false)
+relaunched.confirmAction()
+let repeatHistory = fresh()
+stage(phrase)
+precondition(!repeatHistory.capture(board))
+precondition(repeatHistory.clear(board))
+let preIndex = try PermanentPins.Slot(Clip(id: "pre", title: phrase, origin: "Old"), number: 4)
+try store.save([preIndex])
+let upgradePreview = fresh()
+stage(phrase)
+precondition(upgradePreview.legacy && !upgradePreview.capture(board))
+let oldFile = try Data(contentsOf: store.file)
+do {
+  try upgradePreview.upgrade(using: LAContext(), board: board, allowed: { false })
+  fatalError()
+} catch PermanentPins.Failure.unavailable {}
+let stillOld = try Data(contentsOf: store.file)
+precondition(oldFile == stillOld)
+try upgradePreview.upgrade(using: LAContext(), board: board, allowed: { true })
+let protectedAgain = fresh()
+stage(phrase)
+precondition(protectedAgain.slots.first?.number == 4 && !protectedAgain.capture(board))
+stage("ordinary text after upgrade")
+precondition(protectedAgain.capture(board))
+precondition(protectedAgain.clear(board))
+print(
+  "Direct pin entry, repeated copies, delete confirmation, canceled migration and build 9 upgrade passed"
+)

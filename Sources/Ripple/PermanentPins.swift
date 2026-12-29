@@ -47,7 +47,27 @@ struct PermanentPins {
   }
 
   static let header = Data("RPL2".utf8)
+  // Domain separation keeps the comparison key independent of catalog encryption.
+  func comparisonKey(create: Bool) throws -> SymmetricKey {
+    HKDF<SHA256>.deriveKey(
+      inputKeyMaterial: try key(create), info: Data("Ripple.pin.match.v1".utf8), outputByteCount: 32
+    )
+  }
+  static func tag(_ id: String, using key: SymmetricKey) -> Data {
+    Data(HMAC<SHA256>.authenticationCode(for: Data(id.utf8), using: key))
+  }
   struct Slot: Codable {
+    var match: Data?
+    var image: Bool?
+    var indexed: Bool { match?.count == 32 && image != nil }
+    mutating func index(_ clip: Clip, using key: SymmetricKey) {
+      let contentID =
+        clip.data.map { "img" + Clip.digest($0) } ?? Clip.digest(Data(clip.title.utf8))
+      match = PermanentPins.tag(contentID, using: key)
+      image = clip.data != nil
+      if alias == clip.title { alias = nil }
+    }
+
     let number: Int
     let id: String
     let date: Date
@@ -144,24 +164,36 @@ struct PermanentPins {
     return slots.sorted { $0.number < $1.number }
   }
   // Called only after explicit Touch ID approval. Never stage legacy data in the picker.
-  func migrate() throws {
+  func migrate(using auth: LAContext, stillAllowed: () -> Bool) throws {
     let raw = try contents()
-    guard !raw.starts(with: Self.header) else { throw Failure.malformed }
-    let data = try AES.GCM.open(
-      AES.GCM.SealedBox(combined: raw), using: key(false), authenticating: Self.context)
-    let records = try PropertyListDecoder().decode([Record].self, from: data)
-    guard records.count <= 80 else { throw Failure.limit }
-    let slots = try records.enumerated().map {
-      try Slot($0.element.value.clip(date: $0.element.date, pin: .permanent), number: $0.offset + 1)
+    let indexKey = try comparisonKey(create: false)
+    var next: [Slot]
+    if raw.starts(with: Self.header) {
+      next = try read()
+    } else {
+      let data = try AES.GCM.open(
+        AES.GCM.SealedBox(combined: raw), using: key(false), authenticating: Self.context)
+      let records = try PropertyListDecoder().decode([Record].self, from: data)
+      guard records.count <= 80 else { throw Failure.limit }
+      next = try records.enumerated().map {
+        try Slot(
+          $0.element.value.clip(date: $0.element.date, pin: .permanent), number: $0.offset + 1)
+      }
     }
-    try save(slots)
+    // Verify the actual device handles before replacing the old catalog.
+    for i in next.indices where !next[i].indexed {
+      guard stillAllowed() else { throw Failure.unavailable }
+      let payload = try next[i].unlock(using: auth)
+      next[i].index(payload.clip(date: next[i].date, pin: .permanent), using: indexKey)
+    }
+    guard stillAllowed(), try contents() == raw else { throw Failure.unavailable }
+    try save(next)
   }
   func save(_ permanent: [Slot]) throws {
     let manager = FileManager.default
     if permanent.isEmpty {
-      do { try manager.removeItem(at: file) } catch let error as CocoaError
-        where error.code == .fileNoSuchFile
-      {}
+      // Never recursively remove a directory at the expected file path.
+      if unlink(file.path) != 0 && errno != ENOENT { throw Failure.unavailable }
       return
     }
     guard permanent.count <= 80, permanent.reduce(0, { $0 + $1.size }) <= SessionVault.limit / 2
@@ -187,10 +219,9 @@ struct PermanentPins {
     guard ciphertext.count <= 24 * 1024 * 1024 else { throw Failure.limit }
     let tmp = dir.appendingPathComponent(UUID().uuidString)
     defer { try? manager.removeItem(at: tmp) }
-    guard
-      manager.createFile(atPath: tmp.path, contents: nil, attributes: [.posixPermissions: 0o600])
-    else { throw Failure.malformed }
-    let handle = try FileHandle(forWritingTo: tmp)
+    let fd = Darwin.open(tmp.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else { throw Failure.unavailable }
+    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     try handle.write(contentsOf: ciphertext)
     try handle.synchronize()
     try handle.close()

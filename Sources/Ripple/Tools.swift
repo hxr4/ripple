@@ -41,7 +41,19 @@ enum ClipSearch {
   static func score(_ term: String, _ value: String) -> Int? {
     if value == term { return 0 }
     if value.hasPrefix(term) { return 1 }
-    if value.contains(term) { return 2 }
+    if !term.isEmpty, term.utf8.allSatisfy({ $0 < 128 }), !value.isEmpty {
+      // Match an ASCII needle without bridging a potentially large haystack to UTF-16.
+      var haystack = value
+      var needle = term
+      let found = haystack.withUTF8 { bytes in
+        needle.withUTF8 { word in
+          memmem(bytes.baseAddress!, bytes.count, word.baseAddress!, word.count) != nil
+        }
+      }
+      if found { return 2 }
+    } else if value.contains(term) {
+      return 2
+    }
     guard term.count >= 2, term.count <= 64 else { return nil }
     var index = term.startIndex
     var last = -1
@@ -55,7 +67,9 @@ enum ClipSearch {
     return nil
   }
   static func match(_ source: [Clip], query: String) -> [Clip] {
-    let terms = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
+    let terms = query.prefix(1024).lowercased().split(whereSeparator: { $0.isWhitespace }).prefix(
+      16
+    ).map(String.init)
     guard !terms.isEmpty else { return source }
     return source.compactMap { c -> (Clip, Int)? in
       let values = [c.alias, c.title, c.origin].compactMap { $0?.lowercased() }
