@@ -92,6 +92,26 @@ final class History: ObservableObject {
   private let persistence: PermanentPins
   private var loaded = false
   @Published private(set) var privacyOn = true
+  static let durations = [5, 15, 30, 60, 0]
+  static func durationLabel(_ minutes: Int) -> String {
+    minutes == 0 ? "Never" : minutes == 60 ? "1 hour" : "\(minutes) minutes"
+  }
+  var privacyMinutes: Int {
+    guard let minutes = preferences.object(forKey: "privacyMinutes") as? Int,
+      Self.durations.contains(minutes)
+    else { return 15 }
+    return minutes
+  }
+  var privacyDescription: String {
+    privacyMinutes == 0
+      ? "until you turn it on, lock, sleep or quit" : "for " + Self.durationLabel(privacyMinutes)
+  }
+  func setPrivacyMinutes(_ minutes: Int, board: NSPasteboard = .general) {
+    guard Self.durations.contains(minutes) else { return }
+    preferences.set(minutes, forKey: "privacyMinutes")
+    if !privacyOn { setPrivacy(false, board: board) }
+    objectWillChange.send()
+  }
   private var deadline: ContinuousClock.Instant?
   private var reset: Timer?
   func setPrivacy(
@@ -99,12 +119,14 @@ final class History: ObservableObject {
   ) {
     reset?.invalidate()
     reset = nil
-    deadline = enabled ? nil : now.advanced(by: .seconds(900))
-    privacyOn = enabled
+    let seconds = privacyMinutes * 60
+    let on = enabled || suspended || shielded
+    deadline = on || seconds == 0 ? nil : now.advanced(by: .seconds(seconds))
+    privacyOn = on
     sessionEpoch += 1
     count = board.changeCount
-    if !enabled {
-      let timer = Timer(timeInterval: 900, repeats: false) { [weak self] _ in
+    if deadline != nil {
+      let timer = Timer(timeInterval: Double(seconds), repeats: false) { [weak self] _ in
         self?.setPrivacy(true, board: board)
       }
       reset = timer
@@ -114,7 +136,63 @@ final class History: ObservableObject {
   func checkPrivacy(now: ContinuousClock.Instant = .now, board: NSPasteboard = .general) {
     if let deadline, now >= deadline { setPrivacy(true, board: board) }
   }
-  private var filtering: Bool { privacyOn || deadline.map { ContinuousClock.now >= $0 } != false }
+  private var filtering: Bool { privacyOn || deadline.map { ContinuousClock.now >= $0 } == true }
+
+  // Only the macOS authorization is reused. Each delivery opens one sealed payload.
+  static let pinDurations = [-1, 5, 15, 30, 60, 0]
+  static func pinDurationLabel(_ minutes: Int) -> String {
+    minutes == -1 ? "Every paste" : minutes == 0 ? "Until lock or quit" : durationLabel(minutes)
+  }
+  var pinMinutes: Int {
+    guard let minutes = preferences.object(forKey: "pinMinutes") as? Int,
+      Self.pinDurations.contains(minutes)
+    else { return -1 }
+    return minutes
+  }
+  private var sessionContext: LAContext?
+  private var sessionDeadline: ContinuousClock.Instant?
+  private var lockTimer: Timer?
+  @Published private(set) var pinsUnlocked = false
+  func setPinMinutes(_ minutes: Int) {
+    guard Self.pinDurations.contains(minutes) else { return }
+    lockPins()
+    preferences.set(minutes, forKey: "pinMinutes")
+    sessionEpoch += 1
+  }
+  func lockPins() {
+    lockTimer?.invalidate()
+    lockTimer = nil
+    sessionDeadline = nil
+    sessionContext?.invalidate()
+    sessionContext = nil
+    if pinsUnlocked { pinsUnlocked = false }
+  }
+  func rememberAuthorization(_ context: LAContext, now: ContinuousClock.Instant = .now) {
+    let minutes = pinMinutes
+    guard minutes >= 0, !suspended, !shielded, !paused, canCollect else { return }
+    lockPins()
+    context.interactionNotAllowed = true
+    sessionContext = context
+    if minutes > 0 {
+      sessionDeadline = now.advanced(by: .seconds(minutes * 60))
+      let timer = Timer(timeInterval: Double(minutes * 60), repeats: false) { [weak self] _ in
+        self?.lockPins()
+      }
+      lockTimer = timer
+      RunLoop.main.add(timer, forMode: .common)
+    }
+    pinsUnlocked = true
+  }
+  func authorization(now: ContinuousClock.Instant = .now) -> LAContext? {
+    guard let sessionContext else { return nil }
+    if suspended || paused || shielded || pinMinutes < 0
+      || sessionDeadline.map({ now >= $0 }) == true
+    {
+      lockPins()
+      return nil
+    }
+    return sessionContext
+  }
 
   private(set) var slots = [PermanentPins.Slot]()
   private(set) var legacy = false
@@ -235,6 +313,7 @@ final class History: ObservableObject {
     selection = 0
   }
   func suspend(_ reason: String, board: NSPasteboard = .general) {
+    lockPins()
     suspensions.insert(reason)
     endViewing()
     setPrivacy(true, board: board)
@@ -248,6 +327,7 @@ final class History: ObservableObject {
   private(set) var shielded = false
   func setShield(_ value: Bool, board: NSPasteboard = .general) {
     guard value != shielded else { return }
+    lockPins()
     shielded = value
     setPrivacy(true, board: board)
     endViewing()
@@ -271,10 +351,12 @@ final class History: ObservableObject {
     preferences.set(automatic, forKey: "filteredAutomaticText")
     preferences.set(paused, forKey: "capturePaused")
     self.automatic = automatic
+    if paused { lockPins() }
     self.paused = paused
     count = board.changeCount
   }
   @discardableResult func clear(_ board: NSPasteboard = .general) -> Bool {
+    lockPins()
     do { try persistence.save([]) } catch {
       message = "Could not delete the permanent pin file."
       return false
@@ -430,6 +512,7 @@ final class History: ObservableObject {
     try candidate.reserve(next)
     guard !suspended else { throw PermanentPins.Failure.unavailable }
     try persistence.save(next)
+    lockPins()
     comparisonKey = indexKey
     slots = next
     pinsChanged?()
@@ -472,6 +555,7 @@ final class History: ObservableObject {
         return
       }
       slots = next
+      lockPins()
       if slots.isEmpty { comparisonKey = nil }
       pinsChanged?()
     } else {

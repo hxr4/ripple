@@ -30,7 +30,13 @@ Hover over a clip in ⌥V and right-click it. Choose **Temporary Pin** to keep i
 
 **Upgrade** from 3.3 or earlier 3.4 previews using **Upgrade Permanent Pins** in the menu. Verify you have originals elsewhere first. History collection waits for setup. Touch ID authorizes a one-way file replacement after verification. If you see Retry Keychain, allow access to the Ripple key and retry. Normal ⌘V remains available. Adding or removing a fingerprint, losing Keychain access or moving to another Mac can prevent future access. The old version cannot read the upgraded file.
 
-**Paste** from Pinned with Return, or use ⌃1–9. Slots stay numbered when other pins are deleted. New pins fill the lowest free number. If macOS Spaces or another app takes the shortcut, use Pinned instead. Authentication is required for each paste. Verify the app in the prompt. Ripple cannot verify the website. Text is inserted as plain text via Accessibility and some fields reject this operation. Image transfers are off by default. Choose **Allow Protected Image Transfers** only when you accept brief exposure on the local clipboard. Approval resets on lock, sleep, shielding, pause or quit. A changed destination, cancellation or failed authentication stops delivery.
+**Paste** from Pinned with Return, or use ⌃1–9. Slots stay numbered when other pins are deleted. New pins fill the lowest free number. If macOS Spaces or another app takes the shortcut, use Pinned instead. Authentication is required for each paste by default. Verify the app in the prompt. Ripple cannot verify the website. Text is inserted as plain text via Accessibility and some fields reject this operation. Image transfers are off by default. Choose **Allow Protected Image Transfers** only when you accept brief exposure on the local clipboard. Approval resets on lock, sleep, shielding, pause or quit. A changed destination, cancellation or failed authentication stops delivery.
+
+### Choose when to authenticate
+
+Use **Require Touch ID** in the menu bar. Choose **Every paste** (default), 5, 15, 30 or 60 minutes, or **Until lock or quit**. Approve the warning before enabling session access. The first successful protected text paste starts a fixed interval for all permanent text pins. Repeated pastes do not extend the deadline. Anyone at the unlocked Mac can paste them during this time. Protected images and migrations always prompt separately.
+
+Choose **Lock Pins Now** in the menu bar or **Lock pins now** in the picker footer to end access immediately. Sleep, screen lock, user switching, pause, Screen Shield and quitting also end the session. macOS may request authentication sooner. Changing the setting ends an active session. The setting persists across restart, but access does not.
 
 ### Search, transform and present
 
@@ -44,7 +50,7 @@ Choose **Exclude Apps from History** and check a running app to exclude. Uncheck
 
 ### Privacy Mode
 
-The shield in the search bar and Privacy Mode in the menu bar control the same setting. On filters likely secrets. Off allows sensitive text for up to 15 minutes. Sleep, session deactivation and restarting restore protection sooner. Switching protection on does not erase previously captured data. Use ⌘Delete to remove a sensitive entry.
+The shield in the search bar and Privacy Mode in the menu bar control the same setting. On filters likely secrets. Off allows sensitive text. Right-click the shield or use **Restore Privacy Mode** to select 5, 15 (default), 30 or 60 minutes, or Never. Changing the duration while off restarts the timer. Never disables automatic expiry until you turn protection on or a lock, sleep, user switch, Screen Shield or quit ends the exception. Sleep, session deactivation and restarting restore protection sooner. Switching protection on does not erase previously captured data. Use ⌘Delete to remove a sensitive entry.
 
 ### Permissions
 

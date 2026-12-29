@@ -175,6 +175,29 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     }
     h.checkPrivacy()
     add("Privacy Mode", #selector(togglePrivacy)).state = h.privacyOn ? .on : .off
+    func choices(
+      _ title: String, _ options: [Int], _ selected: Int, _ action: Selector,
+      _ label: (Int) -> String
+    ) {
+      let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+      let list = NSMenu()
+      for option in options {
+        let item = NSMenuItem(title: label(option), action: action, keyEquivalent: "")
+        item.target = self
+        item.tag = option
+        item.state = selected == option ? .on : .off
+        list.addItem(item)
+      }
+      parent.submenu = list
+      menu.addItem(parent)
+    }
+    choices(
+      "Restore Privacy Mode", History.durations, h.privacyMinutes,
+      #selector(changePrivacyTimer(_:)), History.durationLabel)
+    choices(
+      "Require Touch ID", History.pinDurations, h.pinMinutes, #selector(changePinTimer(_:)),
+      History.pinDurationLabel)
+    if h.authorization() != nil { _ = add("Lock Pins Now", #selector(lockNow)) }
     add("Automatically Save Text", #selector(toggleAutomatic)).state =
       h.automatic ? .on : .off
     add("Screen Shield", #selector(toggleShield)).state = shield ? .on : .off

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.4.0 • build 11 patch
+
+- Added configurable Privacy Mode restoration, including a no-timer option.
+- Added optional Touch ID sessions for text pins, an immediate lock action and tests for expiration and revocation. Every paste remains the default.
+
 ## 3.4.0 — 2026-12-29
 
 - Protected direct entry and repeat copies across restarts. Verified device access before replacing legacy pin files.

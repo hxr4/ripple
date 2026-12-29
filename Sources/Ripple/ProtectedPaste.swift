@@ -48,6 +48,26 @@ extension Controller {
     UserDefaults.standard.set(shield, forKey: "screenShield")
     displayChanged()
   }
+  @objc func changePrivacyTimer(_ item: NSMenuItem) { h.setPrivacyMinutes(item.tag) }
+  @objc func changePinTimer(_ item: NSMenuItem) {
+    if item.tag == h.pinMinutes { return }
+    if item.tag >= 0 && (h.pinMinutes < 0 || item.tag == 0) {
+      let a = NSAlert()
+      a.messageText = "Reuse Touch ID for text pins?"
+      a.informativeText =
+        "After the first successful paste, anyone using this unlocked Mac can paste your permanent text pins without another prompt. The session ends on lock, sleep, pause, Screen Shield or quit. Use Lock Pins Now to end it earlier."
+      a.addButton(withTitle: "Cancel")
+      a.addButton(withTitle: "Enable")
+      guard a.runModal() == .alertSecondButtonReturn else { return }
+    }
+    lockNow()
+    h.setPinMinutes(item.tag)
+  }
+  @objc func lockNow() {
+    auth?.invalidate()
+    auth = nil
+    h.lockPins()
+  }
   @objc func retryPins() {
     h.restorePins()
     h.count = NSPasteboard.general.changeCount
@@ -107,6 +127,7 @@ extension Controller {
   func cancelSecure() {
     if let dialog = secureDialog, NSApp.modalWindow === dialog.window { NSApp.abortModal() }
     allowImageTransfer = false
+    h.lockPins()
     auth?.invalidate()
     auth = nil
     clearImage()
@@ -145,7 +166,7 @@ extension Controller {
       let start = ContinuousClock.now
       DispatchQueue.main.async {
         func finish() {
-          context.invalidate()
+          if self.h.authorization() !== context { context.invalidate() }
           if self.auth === context { self.auth = nil }
         }
         func deliver() {
@@ -271,14 +292,12 @@ extension Controller {
       let same = active ? self.focused(pid).map { CFEqual(field, $0) } : nil
       return DeliveryFocus.decision(originalApp: active, originalField: same, elapsed: elapsed)
     }
-    let action =
-      slot.image == true ? "replace the local clipboard briefly and paste image" : "paste pin"
-    authenticate(
-      "\(action) \(number) into \(destination.localizedName ?? "the current app")", focus: check
-    ) { context in
-      let payload = try slot.unlock(using: context)
-      guard check(.milliseconds(100)) == .ready else {
-        self.notice("Paste canceled because the destination changed during decryption.")
+    let sessionEligible = slot.image == false && h.pinMinutes >= 0
+    func deliver(_ payload: SessionVault.Payload, _ context: LAContext, reused: Bool) {
+      guard check(.milliseconds(100)) == .ready,
+        reused ? self.h.authorization() === context : self.auth === context
+      else {
+        self.notice("Paste canceled because access or the destination changed.")
         return
       }
       if let image = payload.data {
@@ -298,8 +317,38 @@ extension Controller {
           self.notice(
             "The field rejected direct text insertion (AX \(result.rawValue)). Ripple kept the pin off the clipboard."
           )
+        } else if sessionEligible && !reused && self.auth === context && !self.sharing {
+          self.h.rememberAuthorization(context)
         }
       }
+    }
+    if sessionEligible, let context = h.authorization() {
+      guard check(.milliseconds(100)) == .ready else {
+        NSSound.beep()
+        return
+      }
+      do {
+        let payload = try slot.unlock(using: context)
+        deliver(payload, context, reused: true)
+        return
+      } catch {
+        // macOS may revoke an authorization before our deadline. Reauthenticate.
+        h.lockPins()
+      }
+    }
+    let action =
+      slot.image == true ? "replace the local clipboard briefly and paste image" : "paste pin"
+    let suffix =
+      sessionEligible
+      ? " and unlock text pins "
+        + (h.pinMinutes == 0 ? "until lock or quit" : "for " + History.durationLabel(h.pinMinutes))
+      : ""
+    authenticate(
+      "\(action) \(number) into \(destination.localizedName ?? "the current app")\(suffix)",
+      focus: check
+    ) { context in
+      let payload = try slot.unlock(using: context)
+      deliver(payload, context, reused: false)
     }
   }
   private func sendImage(_ data: Data, _ type: NSPasteboard.PasteboardType, to pid: pid_t) {

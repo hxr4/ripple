@@ -1,4 +1,12 @@
-## Ripple 3.4.0 · Touch ID for permanent pins
+## Ripple 3.4.0 · Build 11 patch
+
+This update replaces the installer and ZIP on the existing release. Install the new download over build 10 after quitting Ripple. No new pin migration is needed for an upgraded build 10 store.
+
+- **Restore Privacy Mode** offers 5, 15 (default), 30 or 60 minutes, or Never. Right-click the shield for the same controls. Lock, sleep, switching users, shielding and quit still end exceptions.
+- **Require Touch ID** defaults to Every paste. Optional sessions authorize all text pins for 5, 15, 30 or 60 minutes or until lock or quit. Anyone using the unlocked Mac can paste them during the session. Choose **Lock Pins Now** to revoke access. Images always require fresh authentication.
+- The original Git tag still refers to build 10. Use the attached build 11 source ZIP for this patch.
+
+### Permanent pins
 
 Choose **New Secure Pin** to type a private value without copying it, or right-click an existing clip and confirm **Permanent Pin**. Focus a compatible text field, press **Control–1** for the first slot and authenticate. The original system clipboard stays available for regular **⌘V**. Slots 1–9 have global shortcuts when available. Open **⌥V → Pinned** for the rest.
 

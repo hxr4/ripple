@@ -134,7 +134,10 @@ struct PickerView: View {
       .contextMenu {
         if c.file == nil { Button("Rename…    ⌘R") { h.beginRename(c) } }
         if c.slot != nil {
-          Button("Paste with Touch ID") { choose(c, false, false) }
+          Button(
+            h.pinsUnlocked && h.slots.first(where: { $0.id == c.id })?.image == false
+              ? "Paste" : "Paste with Touch ID"
+          ) { choose(c, false, false) }
           Divider()
           Button("Delete Permanent Pin", role: .destructive) {
             h.pending = .init(id: c.id, deleting: true)
@@ -209,8 +212,18 @@ struct PickerView: View {
               .white.opacity(0.08), in: Capsule())
         }.buttonStyle(.plain).help(
           h.privacyOn
-            ? "On • Skip likely secrets. Click to allow sensitive text for 15 minutes."
-            : "Off • Sensitive text may enter history. Click to restore filtering now.")
+            ? "On • Skip likely secrets. Click to allow sensitive text \(h.privacyDescription)."
+            : "Off • Sensitive text may enter history. Click to restore filtering now."
+        )
+        .contextMenu {
+          ForEach(History.durations, id: \.self) { minutes in
+            Button(
+              (h.privacyMinutes == minutes ? "✓ " : "")
+                + (minutes == 0
+                  ? "Never auto-restore" : "Restore after " + History.durationLabel(minutes))
+            ) { h.setPrivacyMinutes(minutes) }
+          }
+        }
         if !h.query.isEmpty {
           Button {
             h.query = ""
@@ -301,10 +314,20 @@ struct PickerView: View {
       } else if !h.message.isEmpty {
         Text(h.message).lineLimit(1)
       } else if let c = h.current, c.slot != nil {
-        Label("Locked", systemImage: "lock.fill")
+        let open = h.pinsUnlocked && h.slots.first(where: { $0.id == c.id })?.image == false
+        if open {
+          Button {
+            h.lockPins()
+          } label: {
+            Label("Lock pins now", systemImage: "lock.open.fill")
+          }.buttonStyle(.plain).foregroundStyle(.orange)
+        } else {
+          Label("Locked", systemImage: "lock.fill")
+        }
         Spacer()
         Button("⌘R  Rename") { h.beginRename(c) }.buttonStyle(.plain)
-        Button("↩  Paste with Touch ID") { choose(c, false, false) }.buttonStyle(.plain)
+        Button(open ? "↩  Paste" : "↩  Paste with Touch ID") { choose(c, false, false) }
+          .buttonStyle(.plain)
           .foregroundStyle(.white)
       } else {
         Text(h.automatic ? "Auto • Text" : "Manual • ⌘S Save").help(

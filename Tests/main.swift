@@ -587,3 +587,74 @@ precondition(protectedAgain.clear(board))
 print(
   "Direct pin entry, repeated copies, delete confirmation, canceled migration and build 9 upgrade passed"
 )
+
+// Build 11. Simulate elapsed time without touching real biometrics or the system clipboard.
+let timed = fresh()
+precondition(timed.privacyMinutes == 15 && timed.pinMinutes == -1 && timed.authorization() == nil)
+let anchor = ContinuousClock.now
+for duration in History.durations {
+  timed.setPrivacyMinutes(duration, board: board)
+  timed.setPrivacy(false, board: board, now: anchor)
+  timed.checkPrivacy(
+    now: anchor.advanced(by: .seconds(duration == 0 ? 999999 : duration * 60 - 1)), board: board)
+  precondition(!timed.privacyOn)
+  if duration != 0 {
+    timed.checkPrivacy(now: anchor.advanced(by: .seconds(duration * 60)), board: board)
+    precondition(timed.privacyOn)
+  } else {
+    stage("password=synthetic fixture")
+    precondition(timed.capture(board))
+  }
+  let relaunched = fresh()
+  precondition(relaunched.privacyOn && relaunched.privacyMinutes == duration)
+}
+timed.suspend("lock", board: board)
+precondition(timed.privacyOn)
+timed.resume("lock", board: board)
+timed.setPrivacyMinutes(123, board: board)
+precondition(timed.privacyMinutes == 0)
+for duration in History.pinDurations {
+  timed.setPinMinutes(duration)
+  let context = LAContext()
+  timed.rememberAuthorization(context, now: anchor)
+  if duration == -1 {
+    precondition(timed.authorization() == nil)
+    continue
+  }
+  precondition(
+    timed.authorization(
+      now: anchor.advanced(by: .seconds(duration == 0 ? 100000 : duration * 60 - 1))) === context)
+  precondition(context.interactionNotAllowed)
+  if duration > 0 {
+    precondition(timed.authorization(now: anchor.advanced(by: .seconds(duration * 60))) == nil)
+  }
+  let relaunched = fresh()
+  precondition(
+    relaunched.pinMinutes == duration && !relaunched.pinsUnlocked
+      && relaunched.authorization() == nil)
+}
+timed.lockPins()
+precondition(!timed.pinsUnlocked)
+for reason in ["system", "display", "session", "lock"] {
+  timed.rememberAuthorization(LAContext())
+  precondition(timed.pinsUnlocked)
+  timed.suspend(reason, board: board)
+  timed.resume(reason, board: board)
+  precondition(timed.authorization() == nil)
+}
+timed.rememberAuthorization(LAContext())
+timed.setShield(true, board: board)
+timed.setShield(false, board: board)
+precondition(!timed.pinsUnlocked)
+timed.rememberAuthorization(LAContext())
+timed.setCapture(automatic: true, paused: true, board: board)
+timed.setCapture(automatic: true, paused: false, board: board)
+precondition(!timed.pinsUnlocked)
+timed.rememberAuthorization(LAContext())
+timed.setPinMinutes(5)
+precondition(!timed.pinsUnlocked)
+timed.rememberAuthorization(LAContext())
+precondition(timed.clear(board) && !timed.pinsUnlocked)
+print(
+  "Privacy restoration choices, session deadlines, relaunch, lock, sleep, pause, shield and clear passed"
+)

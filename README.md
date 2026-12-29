@@ -22,13 +22,15 @@ Copy a terminal command with **⌘C**. Keep working. When you need the command a
 
 Each permanent pin has a separate Secure Enclave key. Changing fingerprints or Macs can make pins unreadable. Keep originals in a password manager. Protected text needs Accessibility and a field that accepts direct insertion. Protected image transfers are off by default. Opting in allows brief use of the local clipboard. The original copy can remain in other histories.
 
+**Build 11 patch** · Choose **Require Touch ID** in the menu bar. **Every paste** remains the default. For repeated work, choose 5, 15, 30 or 60 minutes or **Until lock or quit**. The first successful Touch ID text paste authorizes all permanent text pins for that session. Anyone using the unlocked Mac can paste them until the session ends. **Lock Pins Now** ends it immediately. Images always require fresh authentication.
+
 **Working with sensitive data?** Use **New Secure Pin** from the menu bar to type a value without copying it. Exact repeats of protected values stay out of history across restarts. **Exclude Apps from History** lets you exclude tools such as Terminal. These controls leave normal ⌘C and ⌘V alone.
 
 **Upgrading from 3.3 or an early 3.4 build?** Choose **Upgrade Permanent Pins** from the menu bar after checking your originals. With existing pins, Ripple waits to collect history until you authorize verification and conversion with Touch ID. Read the [upgrade guide](docs/guide.md) first.
 
 [Compare Ripple with Spotlight, Maccy, Paste, Raycast and CopyLocker](docs/comparison.md).
 
-**Privacy Mode** starts on. Turn the shield off to let likely secrets into history for up to **15 minutes**. Sleep, session deactivation or a relaunch turns it back on sooner. Explicitly concealed copies and known password-manager sources stay excluded. Restoring privacy only affects future copies. Remove earlier sensitive clips yourself.
+**Privacy Mode** starts on. Right-click the shield or choose **Restore Privacy Mode** in the menu bar. Pick 5, 15 (default), 30 or 60 minutes, or Never. Never skips the timer only. Lock, sleep, switching users, Screen Shield or quitting still end the exception. Explicitly concealed copies and known password-manager sources stay excluded. Restoring privacy only affects future copies. Remove earlier sensitive clips yourself.
 
 Automatic text capture is on by default. Uncheck **Automatically Save Text** in the menu bar for manual mode. Capture and pause preferences persist. ⌘V always uses the system clipboard. Use ⌘S inside Ripple for clipboard images.
 
