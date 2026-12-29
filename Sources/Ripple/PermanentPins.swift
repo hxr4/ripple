@@ -1,12 +1,13 @@
 import AppKit
 import CryptoKit
+import LocalAuthentication
 import Security
 
 enum PinKind { case none, temporary, permanent }
 
 /// Only explicit permanent pins enter this store. The key is never in the file.
 struct PermanentPins {
-  enum Failure: Error { case keychain, malformed, limit }
+  enum Failure: Error { case keychain, malformed, limit, legacy, unavailable }
   let file: URL
   let key: (_ mayCreate: Bool) throws -> SymmetricKey
   static var local: Self {
@@ -44,26 +45,119 @@ struct PermanentPins {
     var value: SessionVault.Payload
     var date: Date
   }
-  func read() throws -> [Clip] {
-    guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+
+  static let header = Data("RPL2".utf8)
+  struct Slot: Codable {
+    let number: Int
+    let id: String
+    let date: Date
+    var alias: String?
+    let size: Int
+    let handle: Data
+    let peer: Data
+    let box: Data
+    var placeholder: Clip {
+      Clip(
+        id: id, title: "Permanent pin \(number)", origin: "Touch ID", date: date,
+        pinKind: .permanent, alias: alias, slot: number)
+    }
+    private static func derive(_ shared: SharedSecret, id: String) -> SymmetricKey {
+      shared.hkdfDerivedSymmetricKey(
+        using: SHA256.self, salt: Data(id.utf8), sharedInfo: Data("Ripple.slot.v2".utf8),
+        outputByteCount: 32)
+    }
+    init(_ c: Clip, number: Int) throws {
+      self.number = number
+      id = UUID().uuidString
+      date = c.date
+      alias = c.alias
+      size = c.size
+      let ephemeral = P256.KeyAgreement.PrivateKey()
+      peer = ephemeral.publicKey.x963Representation
+      #if RIPPLE_TESTS
+        let device = P256.KeyAgreement.PrivateKey()
+        handle = device.rawRepresentation
+      #else
+        let auth = LAContext()
+        defer { auth.invalidate() }
+        guard SecureEnclave.isAvailable,
+          auth.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil),
+          let policy = SecAccessControlCreateWithFlags(
+            nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            [.privateKeyUsage, .biometryCurrentSet], nil)
+        else { throw Failure.unavailable }
+        let device = try SecureEnclave.P256.KeyAgreement.PrivateKey(
+          accessControl: policy, authenticationContext: auth)
+        handle = device.dataRepresentation
+      #endif
+      let key = Self.derive(
+        try ephemeral.sharedSecretFromKeyAgreement(with: device.publicKey), id: id)
+      let encoder = PropertyListEncoder()
+      encoder.outputFormat = .binary
+      guard
+        let bytes = try AES.GCM.seal(
+          encoder.encode(SessionVault.Payload(c)), using: key, authenticating: Data(id.utf8)
+        ).combined
+      else { throw Failure.malformed }
+      box = bytes
+    }
+    func unlock(using context: LAContext) throws -> SessionVault.Payload {
+      #if RIPPLE_TESTS
+        let device = try P256.KeyAgreement.PrivateKey(rawRepresentation: handle)
+      #else
+        let device = try SecureEnclave.P256.KeyAgreement.PrivateKey(
+          dataRepresentation: handle, authenticationContext: context)
+      #endif
+      let key = Self.derive(
+        try device.sharedSecretFromKeyAgreement(
+          with: P256.KeyAgreement.PublicKey(x963Representation: peer)), id: id)
+      let bytes = try AES.GCM.open(
+        AES.GCM.SealedBox(combined: box), using: key, authenticating: Data(id.utf8))
+      return try PropertyListDecoder().decode(SessionVault.Payload.self, from: bytes)
+    }
+  }
+  private func contents() throws -> Data {
     let attrs = try file.resourceValues(forKeys: [
       .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
     ])
     guard attrs.isRegularFile == true, attrs.isSymbolicLink == false, let n = attrs.fileSize,
       n <= 24 * 1024 * 1024
     else { throw Failure.malformed }
-    let box = try AES.GCM.SealedBox(combined: Data(contentsOf: file))
-    let bytes = try AES.GCM.open(box, using: key(false), authenticating: Self.context)
-    let records = try PropertyListDecoder().decode([Record].self, from: bytes)
-    let clips = records.map { $0.value.clip(date: $0.date, pin: .permanent) }
-    guard clips.count <= 80, clips.reduce(0, { $0 + $1.size }) <= SessionVault.limit / 2 else {
-      throw Failure.limit
-    }
-    return clips
+
+    return try Data(contentsOf: file)
   }
-  func save(_ clips: [Clip]) throws {
+  func read() throws -> [Slot] {
+    guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+    let raw = try contents()
+    guard raw.starts(with: Self.header) else { throw Failure.legacy }
+    let bytes = try AES.GCM.open(
+      AES.GCM.SealedBox(combined: raw.dropFirst(Self.header.count)), using: key(false),
+      authenticating: Self.header)
+    let slots = try PropertyListDecoder().decode([Slot].self, from: bytes)
+    guard slots.count <= 80, Set(slots.map(\.number)).count == slots.count,
+      Set(slots.map(\.id)).count == slots.count,
+      slots.allSatisfy({
+        (1...80).contains($0.number) && (0...SessionVault.limit / 2).contains($0.size)
+      }),
+      slots.reduce(0, { $0 + $1.size }) <= SessionVault.limit / 2
+    else { throw Failure.limit }
+    return slots.sorted { $0.number < $1.number }
+  }
+  // Called only after explicit Touch ID approval. Never stage legacy data in the picker.
+  func migrate() throws {
+    let raw = try contents()
+    guard !raw.starts(with: Self.header) else { throw Failure.malformed }
+    let data = try AES.GCM.open(
+      AES.GCM.SealedBox(combined: raw), using: key(false), authenticating: Self.context)
+    let records = try PropertyListDecoder().decode([Record].self, from: data)
+    guard records.count <= 80 else { throw Failure.limit }
+    let slots = try records.enumerated().map {
+      try Slot($0.element.value.clip(date: $0.element.date, pin: .permanent), number: $0.offset + 1)
+    }
+    try save(slots)
+  }
+  func save(_ permanent: [Slot]) throws {
     let manager = FileManager.default
-    let permanent = clips.filter { $0.pinKind == .permanent }
     if permanent.isEmpty {
       do { try manager.removeItem(at: file) } catch let error as CocoaError
         where error.code == .fileNoSuchFile
@@ -75,14 +169,22 @@ struct PermanentPins {
     let dir = file.deletingLastPathComponent()
     try manager.createDirectory(
       at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+
+    let attrs = try dir.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
+    guard attrs.isDirectory == true, attrs.isSymbolicLink == false else { throw Failure.malformed }
+    try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+    var folder = dir
+    var settings = URLResourceValues()
+    settings.isExcludedFromBackup = true
+    try folder.setResourceValues(settings)
     let encoder = PropertyListEncoder()
     encoder.outputFormat = .binary
-    let data = try encoder.encode(
-      permanent.map { Record(value: SessionVault.Payload($0), date: $0.date) })
+    let data = try encoder.encode(permanent)
     let secret = try key(!manager.fileExists(atPath: file.path))
-    guard
-      let ciphertext = try AES.GCM.seal(data, using: secret, authenticating: Self.context).combined
+    guard let sealed = try AES.GCM.seal(data, using: secret, authenticating: Self.header).combined
     else { throw Failure.malformed }
+    let ciphertext = Self.header + sealed
+    guard ciphertext.count <= 24 * 1024 * 1024 else { throw Failure.limit }
     let tmp = dir.appendingPathComponent(UUID().uuidString)
     defer { try? manager.removeItem(at: tmp) }
     guard

@@ -1,28 +1,40 @@
-# Ripple 3.3
+# Ripple 3.4
 
 Open Ripple in Applications. Its overlapping squares appear in the menu bar. Copy text normally, then press ⌥V to find it. Type to search saved clips by content and source app. Search terms can appear in any order. The Code filter recognizes common snippets and shell commands. Screenshots shows up to 24 recent images from your Mac’s screenshot folder.
 
 | Shortcut | Action |
 |---|---|
+| ⌃1 through ⌃9 | Paste a permanent slot with Touch ID |
+| ⌘R | Rename a saved clip or pin. Return saves, Escape cancels, blank resets. |
 | ⌥V | Open or close Ripple |
 | ⌘S inside Ripple | Save current plain text or a clipboard image |
 | ⇧⌘S inside Ripple | Also keep supported formatting from a trusted source |
 | ⌘V | Ordinary paste in your app |
 | ↑ or ↓ | Select an item, including while previewing |
 | Tab or Shift Tab | Switch History, Code, Images, Screenshots and Pinned |
-| Return or click | Paste into the previous app when allowed, otherwise copy |
+| Return or click | Paste into the previous app when allowed, otherwise copy ordinary clips |
 | Shift Return | Paste or copy without rich formatting |
 | ⌘1 through ⌘9 | Choose by position |
 | ⌘C | Copy the selection and close |
 | ⇧⌘C | Copy recognized text from an image or plain text from a formatted clip |
 | ⌘Y | Preview a clip or return to the list |
 | ⌘P | Temporarily pin an item or unpin it |
-| ⌘Delete | Remove a clip from Ripple |
+| ⌘Delete | Remove an ordinary or temporary clip |
 | Escape | Leave preview or close the panel |
 
 ### Choose a pin
 
-Hover over a clip in ⌥V and right-click it. Choose **Temporary Pin** to keep it through sleep until Ripple exits, or **Permanent Pin** to keep it after restart. Either option works on screenshots and saves a snapshot of the image. Open Pinned to change the type, unpin or remove a clip. Converting a permanent pin to temporary deletes the stored copy.
+Hover over a clip in ⌥V and right-click it. Choose **Temporary Pin** to keep it through sleep until Ripple exits, or **Permanent Pin** to keep it after restart. Either option works on screenshots and saves a snapshot of the image. A permanent pin moves out of ordinary history into a locked slot. Right-click to delete it. Permanent pins have no preview, unpin, copy-only or downgrade operation. Use non-sensitive names since names remain visible. A newly copied item can be captured independently.
+
+**Upgrade** from 3.3 using **Upgrade Permanent Pins** in the menu. Verify you have originals elsewhere first. Touch ID authorizes a one-way file replacement. Adding or removing a fingerprint, losing Keychain access or moving to another Mac can prevent future access. The old version cannot read the upgraded file.
+
+**Paste** from Pinned with Return, or use ⌃1–9. Slots stay numbered when other pins are deleted. New pins fill the lowest free number. If macOS Spaces or another app takes the shortcut, use Pinned instead. Authentication is required for each paste. Verify the app in the prompt. Ripple cannot verify the website. Text is inserted as plain text via Accessibility and some fields reject this operation. Images replace the local clipboard briefly. A changed destination, cancellation or failed authentication stops delivery.
+
+### Search, transform and present
+
+Fuzzy search accepts ordered letters in the first 512 characters, while literal matching covers the whole clip. Separate terms with spaces. For ordinary text, **Developer Tools** copies the transformed result without modifying the saved source. JSON conversion reserializes arrays and objects and can change key order, duplicate keys or number formatting. Base64 decoding expects UTF-8. No tool runs shell commands.
+
+**Screen Shield** in the menu closes Ripple’s picker and blocks shortcuts until disabled. Use it before presenting. It cannot suppress screenshots of a destination or reliably detect every capture. Pause collection separately if needed.
 
 ### Privacy Mode
 
@@ -30,7 +42,7 @@ The shield in the search bar and Privacy Mode in the menu bar control the same s
 
 ### Permissions
 
-If the footer says Copy instead of Paste, use the Ripple menu bar icon and choose Set Up Automatic Paste. In System Settings → Privacy & Security → Accessibility, approve the copy in Applications. If an old Ripple entry is already on but the new build lacks access, remove only the old Ripple entry and add the installed app again. Quit and reopen if necessary. Ripple rechecks event-posting access each time the picker opens. You can always copy and use ordinary ⌘V.
+If the footer says Copy instead of Paste, use the Ripple menu bar icon and choose Set Up Automatic Paste. In System Settings → Privacy & Security → Accessibility, approve the copy in Applications. If an old Ripple entry is already on but the new build lacks access, remove only the old Ripple entry and add the installed app again. Quit and reopen if necessary. Ripple rechecks event-posting access each time the picker opens. Ordinary entries remain available for manual copy.
 
 Allow clipboard access when prompted. For background collection, select Always Allow for Ripple in Paste from Other Apps if available. Allow access to the screenshot directory when prompted. Launch at Login is optional in the menu.
 
@@ -40,4 +52,4 @@ Filtered automatic text capture is the default. Ripple checks for new copies abo
 
 Ripple skips multiple items, Finder file references, known password-manager sources and explicitly concealed copies. Privacy Mode also skips likely secrets. Manual and automatic text inputs have a 64 KiB limit. Explicitly saved UTF-8 RTF or HTML has a separate 64 KiB limit. The preview displays up to 64,000 characters. PNG and TIFF clipboard images require manual saving and have a 20 MiB input limit. Images and encoded formats can hide secrets. OCR can misread characters. Review text before using it in a terminal.
 
-The history holds up to 80 clips or 40 MiB of payload, including up to 20 MiB pinned. Unpinned entries expire one hour after capture or earlier on sleep, session deactivation or quit. Clear History removes all clips and pins, including the permanent file. The full [privacy policy](../PRIVACY.md) is also available from the menu bar.
+The history holds up to 80 clips or 40 MiB of payload, including up to 20 MiB pinned. Use **Keep Unpinned History** for 15 minutes, 1 hour (default), 6 hours, 24 hours or until sleep or quit. Entries expire at the selected age or earlier on sleep, session deactivation or quit. Clear History removes all clips and pins, including the permanent file. The full [privacy policy](../PRIVACY.md) is also available from the menu bar.

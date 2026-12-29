@@ -1,22 +1,30 @@
-# Ripple 3.3 privacy and security review
+# Ripple 3.4 privacy and security review
 
 29 December 2026 · Source review and local regression tests · Baseline v3.0.0
 
 The review covered the app’s capture, retention, output, screenshot, permission and packaging paths. It did not include an independent penetration test, legal certification, traffic monitoring, a review of macOS internals, or an assessment of a particular employer’s deployment.
 
-| Finding in 3.0 | Change in 3.3 | Remaining exposure |
+| Finding in 3.0 | Change in 3.4 | Remaining exposure |
 | --- | --- | --- |
 | Opening an empty picker could import an earlier or paused copy. | Removed forced reads. Filtered text capture defaults on. Launch, resume and wake establish a new baseline. Manual and paused choices persist. | Explicit save still reads the current clipboard. |
 | Unmarked credentials could enter history. | With Privacy Mode on, reject common credential patterns, recognized password-manager sources, concealed types and multiple items before adding a clip. | Unmarked passphrases, unfamiliar formats and misleading source metadata can defeat heuristics. |
 | Images and hidden HTML or RTF content could be retained silently. | Require explicit image save or ⇧⌘S for formatting. Check supported raw formatting as text. | Encoded or visual secrets may evade detection. |
 | The write path inserted screenshot selections and OCR results into history. | Only capture admits new clips. Screen OCR output before copying. Release screenshot lists on tab change and skip symbolic links during enumeration. | The system clipboard still gets requested output. A file can change after enumeration. |
-| Pins and history could last for the entire process lifetime. | Expire ordinary entries after an hour and clear them on sleep. Keep temporary pins only until quit. Encrypt explicitly permanent pins with a separate Keychain key. | Timers may be delayed. Clearing references cannot guarantee zeroization. |
+| Pins and history could last for the entire process lifetime. | Expire ordinary entries after an hour by default and clear them on sleep. Keep temporary pins only until quit. Encrypt explicitly permanent pins with a separate Keychain key. | Timers may be delayed. Clearing references cannot guarantee zeroization. |
 | Paste delivery can race with focus changes. | Retain process and clipboard checks. Users can operate in copy-only mode. | A field can change in the same process. |
 | Readable clips remained in memory while the picker was closed. | Use CryptoKit AES-GCM with fresh session keys, a separate HMAC index and a temporary picker model. | A live process can access keys. The OS clipboard, visible picker and in-flight buffers remain readable. |
 | The debug launch option wrote permission status to preferences. | Removed the diagnostic write. | macOS retains permission and login settings. |
 | Installer identity cannot be verified through Developer ID. | Publish checksums and source. Document the limitation. | Developer ID signing and notarization remain outstanding. |
 
+## Permanent pins in 3.4
+
+Each slot uses a fresh Secure Enclave P-256 key restricted to private-key use with [the current biometric set](https://developer.apple.com/documentation/security/secaccesscontrolcreateflags/biometrycurrentset). Ephemeral ECDH and HKDF-SHA256 derive a separate AES-GCM key bound to the slot UUID. The outer encrypted catalog stores the wrapped device handle, ephemeral public point, ciphertext and metadata. The picker never needs the inner key. Replacing the file with an older valid copy can roll back changes. The design provides no recovery from new enrollment or lost keys.
+
+Protected text uses direct Accessibility insertion after checking the destination process and element. A compromised app can lie about focus. Protected images use the clipboard briefly. Screen Shield is a manual control because [Apple’s legacy window flag](https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum/none) cannot guarantee capture exclusion.
+
 ## How to verify
+
+The isolated test binary uses a software key fixture under RIPPLE_TESTS. Distribution builds use only Secure Enclave keys. Run `./scripts/test-hardware.sh` with Touch ID enrolled to verify unauthenticated decryption is denied. On a real Mac verify that canceling authentication sends nothing, a successful text paste leaves the clipboard unchanged, reselection prompts again, focus changes cancel delivery, and slot assignments survive relaunch. Use harmless text only.
 
 Run `./scripts/test.sh`. It uses isolated pasteboards and generated images. Tests cover the default, startup baseline, preference persistence, encrypted storage round trips, overlapping sleep events, pause, resume, ignored markers, password-manager metadata, mixed representations, common synthetic credentials, explicit formatting, retention, pins, clearing, OCR, output isolation and normal clips. Run `./scripts/package.sh` to build and compare both expanded downloads with the signed app. Review [Privacy.swift](../Sources/Ripple/Privacy.swift) for the exact rules. The tests are regression checks, not a measurement of real-world detection accuracy.
 

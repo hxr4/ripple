@@ -4,7 +4,7 @@ Ripple is a native clipboard manager for Apple silicon Macs. Copy text as usual.
 
 Ripple is designed for people who move between documents, editors, browsers and chat throughout the day. You can keep a command pinned while debugging, reuse a link after copying something else, or send a screenshot without opening Finder.
 
-Privacy Mode filters likely secrets by default. Ordinary history expires after one hour or sooner on sleep or quit. Temporary pins survive sleep until Ripple exits. Permanent pins are stored locally in an encrypted file protected by a Keychain key. No account is required. Text recognition runs on your Mac.
+Privacy Mode filters likely secrets by default. Ordinary history expires after one hour by default or sooner on sleep or quit. Temporary pins survive sleep until Ripple exits. Permanent pins are stored locally in an encrypted file with a Keychain-protected index and per-pin Secure Enclave keys. Press ⌃1–9 and authenticate with Touch ID to paste into compatible fields. No account is required. Text recognition runs on your Mac.
 
 ## Project details
 

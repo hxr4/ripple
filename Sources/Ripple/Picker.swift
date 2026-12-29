@@ -78,7 +78,7 @@ struct PickerView: View {
   func row(_ c: Clip, _ i: Int) -> some View {
     let active = i == h.selection
     let code = c.code
-    let line = String(c.title.prefix(220)).trimmingCharacters(in: .whitespacesAndNewlines)
+    let line = String(c.label.prefix(220)).trimmingCharacters(in: .whitespacesAndNewlines)
       .replacingOccurrences(of: "\n", with: code ? "  ↵  " : " ")
     return HStack(spacing: 12) {
       Group {
@@ -109,7 +109,11 @@ struct PickerView: View {
           .system(size: 11.5, weight: .medium)
         ).foregroundStyle(.white.opacity(0.58)).lineLimit(1)
       }
-      if c.file == nil && (active || c.pinned || hover == c.id) {
+      if let n = c.slot {
+        Text(h.shortcuts.contains(n) ? "⌃\(n)" : "#\(n)").font(
+          .system(size: 12, weight: .semibold, design: .monospaced)
+        ).foregroundStyle(.secondary)
+      } else if c.file == nil && (active || c.pinned || hover == c.id) {
         Button {
           h.pin(c)
         } label: {
@@ -128,27 +132,53 @@ struct PickerView: View {
       .contentShape(Rectangle()).onHover { inside in hover = inside ? c.id : nil }
       .onTapGesture { choose(c, false, false) }
       .contextMenu {
-        Button("Preview") {
-          h.selection = i
-          h.expanded = true
-        }
-        Button("Copy") { choose(c, true, false) }
-        if c.isImage {
-          Button("Copy Text from Image") {
-            h.selection = i
-            h.recognize(c) { choose($0, true, true) }
-          }
-        }
-        if c.rich != nil {
-          Button(h.ready ? "Paste Plain Text" : "Copy Plain Text") { choose(c, false, true) }
-        }
-        Divider()
-        Button("Temporary Pin") { h.setPin(c, .temporary) }.disabled(c.pinKind == .temporary)
-        Button("Permanent Pin") { h.setPin(c, .permanent) }.disabled(c.pinKind == .permanent)
-        if c.file == nil {
-          if c.pinned { Button("Unpin") { h.setPin(c, .none) } }
+        if c.file == nil { Button("Rename…    ⌘R") { h.beginRename(c) } }
+        if c.slot != nil {
+          Button("Paste with Touch ID") { choose(c, false, false) }
           Divider()
-          Button("Remove from History") { h.remove(c) }
+          Button("Delete Permanent Pin", role: .destructive) { h.remove(c) }
+        } else {
+          Button("Preview") {
+            h.selection = i
+            h.expanded = true
+          }
+          Button("Copy") { choose(c, true, false) }
+          if !c.isImage {
+            Menu("Developer Tools • Copy Result") {
+              ForEach(DeveloperTool.allCases, id: \.self) { tool in
+                Button(tool.rawValue) {
+                  guard let result = tool.transform(c.title), !result.isEmpty else {
+                    h.message = "Invalid input for this tool"
+                    return
+                  }
+                  guard !h.privacyOn || !Privacy.sensitive(result) else {
+                    h.message = "Potentially sensitive result skipped"
+                    return
+                  }
+                  choose(
+                    Clip(id: UUID().uuidString, title: result, origin: "Developer Tools"), true,
+                    true)
+                }
+              }
+            }
+          }
+          if c.isImage {
+            Button("Copy Text from Image") {
+              h.selection = i
+              h.recognize(c) { choose($0, true, true) }
+            }
+          }
+          if c.rich != nil {
+            Button(h.ready ? "Paste Plain Text" : "Copy Plain Text") { choose(c, false, true) }
+          }
+          Divider()
+          Button("Temporary Pin") { h.setPin(c, .temporary) }.disabled(c.pinKind == .temporary)
+          Button("Permanent Pin") { h.setPin(c, .permanent) }.disabled(c.pinKind == .permanent)
+          if c.file == nil {
+            if c.pinned { Button("Unpin") { h.setPin(c, .none) } }
+            Divider()
+            Button("Remove from History") { h.remove(c) }
+          }
         }
       }
   }
@@ -157,38 +187,48 @@ struct PickerView: View {
       Image(systemName: "magnifyingglass").font(.system(size: 22, weight: .medium)).foregroundStyle(
         .white.opacity(0.78))
       TextField(
-        "", text: $h.query, prompt: Text("Search clipboard").foregroundColor(.white.opacity(0.55))
+        "", text: h.editing == nil ? $h.query : $h.draft,
+        prompt: Text(h.editing == nil ? "Search clipboard" : "Non-sensitive name").foregroundColor(
+          .white.opacity(0.55))
       ).autocorrectionDisabled().textFieldStyle(.plain).font(.system(size: 24, weight: .semibold))
         .focused($focused)
         .onChange(of: h.query) { _, _ in
           h.selection = 0
           h.expanded = false
         }.accessibilityLabel("Search clipboard")
-      Button {
-        h.setPrivacy(!h.privacyOn)
-        focused = true
-      } label: {
-        HStack(spacing: 5) {
-          Image(systemName: h.privacyOn ? "checkmark.shield" : "exclamationmark.shield.fill")
-          Text(h.privacyOn ? "Privacy on" : "Privacy off")
-        }.font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(h.privacyOn ? Color.white.opacity(0.76) : Color.orange)
-          .padding(.horizontal, 10).frame(height: 28).background(
-            .white.opacity(0.08), in: Capsule())
-      }.buttonStyle(.plain).help(
-        h.privacyOn
-          ? "On • Skip likely secrets. Click to allow sensitive text for 15 minutes."
-          : "Off • Sensitive text may enter history. Click to restore filtering now.")
-      if !h.query.isEmpty {
+      if h.editing != nil {
+        Button("Cancel") {
+          h.editing = nil
+          h.draft = ""
+        }
+        Button("Save") { h.finishRename() }.buttonStyle(.borderedProminent)
+      } else {
         Button {
-          h.query = ""
+          h.setPrivacy(!h.privacyOn)
           focused = true
         } label: {
-          Image(systemName: "xmark.circle.fill").font(.title3)
-        }.buttonStyle(.plain)
-      } else {
-        Image(systemName: "clipboard").font(.system(size: 19, weight: .medium)).foregroundStyle(
-          .white.opacity(0.5))
+          HStack(spacing: 5) {
+            Image(systemName: h.privacyOn ? "checkmark.shield" : "exclamationmark.shield.fill")
+            Text(h.privacyOn ? "Privacy on" : "Privacy off")
+          }.font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(h.privacyOn ? Color.white.opacity(0.76) : Color.orange)
+            .padding(.horizontal, 10).frame(height: 28).background(
+              .white.opacity(0.08), in: Capsule())
+        }.buttonStyle(.plain).help(
+          h.privacyOn
+            ? "On • Skip likely secrets. Click to allow sensitive text for 15 minutes."
+            : "Off • Sensitive text may enter history. Click to restore filtering now.")
+        if !h.query.isEmpty {
+          Button {
+            h.query = ""
+            focused = true
+          } label: {
+            Image(systemName: "xmark.circle.fill").font(.title3)
+          }.buttonStyle(.plain)
+        } else {
+          Image(systemName: "clipboard").font(.system(size: 19, weight: .medium)).foregroundStyle(
+            .white.opacity(0.5))
+        }
       }
     }.padding(.horizontal, 24).frame(height: 68).surface(34)
   }
@@ -252,7 +292,15 @@ struct PickerView: View {
   }
   var footer: some View {
     HStack(spacing: 17) {
-      if !h.message.isEmpty {
+      if h.editing != nil {
+        Text("↩  Save name     esc  Cancel     •     Names are visible in search")
+      } else if let c = h.current, c.slot != nil {
+        Label("Locked", systemImage: "lock.fill")
+        Spacer()
+        Button("⌘R  Rename") { h.beginRename(c) }.buttonStyle(.plain)
+        Button("↩  Paste with Touch ID") { choose(c, false, false) }.buttonStyle(.plain)
+          .foregroundStyle(.white)
+      } else if !h.message.isEmpty {
         Text(h.message).lineLimit(1)
       } else {
         Text(h.automatic ? "Auto • Text" : "Manual • ⌘S Save").help(
@@ -287,7 +335,7 @@ struct PickerView: View {
         tabs(rows.count)
         content(rows).frame(height: height - 170)
         footer
-      }.surface(24).opacity(listed ? 1 : 0)
+      }.disabled(h.editing != nil).surface(24).opacity(listed ? 1 : 0)
         .scaleEffect(x: listed ? 1 : 0.985, y: listed ? 1 : 0.91, anchor: .top)
         .offset(y: listed ? 0 : -6)
     }.frame(width: 636, height: height, alignment: .top)
@@ -300,6 +348,7 @@ struct PickerView: View {
           listed = true
         }
       }
+      .onChange(of: h.editing) { _, _ in focused = true }
       .onChange(of: h.closing) { _, closing in
         withAnimation(reduced ? nil : .easeIn(duration: 0.115)) {
           listed = !closing

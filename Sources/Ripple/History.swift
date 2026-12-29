@@ -30,10 +30,14 @@ struct Clip: Identifiable {
   var pinned: Bool { pinKind != .none }
   var rich: Data?
   var richType: NSPasteboard.PasteboardType = .rtf
+  var alias: String?
+  var slot: Int?
+  var label: String { alias ?? title }
   var isImage: Bool { type != .string }
   var size: Int { (data?.count ?? 0) + title.utf8.count + (rich?.count ?? 0) }
   var symbol: String {
-    title.hasPrefix("https://") || title.hasPrefix("http://") ? "link" : "text.alignleft"
+    if slot != nil { return "touchid" }
+    return title.hasPrefix("https://") || title.hasPrefix("http://") ? "link" : "text.alignleft"
   }
   static func digest(_ data: Data) -> String { Data(SHA256.hash(data: data)).base64EncodedString() }
 }
@@ -110,18 +114,43 @@ final class History: ObservableObject {
     if let deadline, now >= deadline { setPrivacy(true, board: board) }
   }
   private var filtering: Bool { privacyOn || deadline.map { ContinuousClock.now >= $0 } != false }
-  private func restorePins() {
+
+  private(set) var slots = [PermanentPins.Slot]()
+  private(set) var legacy = false
+  var pinsChanged: (() -> Void)?
+  @Published var editing: String?
+  @Published var draft = ""
+  @Published var shortcuts = Set<Int>()
+  private var promoted = [String: Data]()
+  private let duplicateKey = SymmetricKey(size: .bits256)
+  private func fingerprint(_ id: String) -> Data {
+    Data(HMAC<SHA256>.authenticationCode(for: Data(id.utf8), using: duplicateKey))
+  }
+  func restorePins() {
     guard !loaded else { return }
     do {
+      let saved = try persistence.read()
       var candidate = vault
-      for c in try persistence.read().reversed() {
-        guard candidate.add(c) else { throw PermanentPins.Failure.limit }
-      }
+      try candidate.reserve(saved)
+      slots = saved
       vault = candidate
       loaded = true
-    } catch { message = "Permanent pins unavailable. Check Keychain access and reopen Ripple." }
+      legacy = false
+      pinsChanged?()
+    } catch PermanentPins.Failure.legacy {
+      legacy = true
+      message = "Upgrade old pins with Touch ID from the Ripple menu"
+    } catch { message = "Pins locked. Check Keychain access or file integrity." }
   }
-  var storedCount: Int { vault.count }
+  func upgrade() throws {
+    guard legacy, !loaded else { return }
+    try persistence.migrate()
+    restorePins()
+  }
+  private func refresh() {
+    if viewing { items = vault.open() + slots.map(\.placeholder) }
+  }
+  var storedCount: Int { vault.count + slots.count }
   private(set) var suspensions = Set<String>()
   var suspended: Bool { !suspensions.isEmpty }
   private(set) var sessionEpoch = 0
@@ -143,9 +172,11 @@ final class History: ObservableObject {
     guard !suspended else { return }
     expire()
     viewing = true
-    items = vault.open()
+    refresh()
   }
   func endViewing() {
+    editing = nil
+    draft = ""
     viewing = false
     items.removeAll()
     releaseShots()
@@ -166,7 +197,18 @@ final class History: ObservableObject {
     sessionEpoch += 1
   }
   private(set) var paused = false
-  static let lifetime: TimeInterval = 3600
+  static let intervals = [15, 60, 360, 1440, 0]
+  var retention: Int {
+    get {
+      let v = preferences.object(forKey: "retentionMinutes") as? Int ?? 60
+      return Self.intervals.contains(v) ? v : 60
+    }
+    set {
+      guard Self.intervals.contains(newValue) else { return }
+      preferences.set(newValue, forKey: "retentionMinutes")
+      expire()
+    }
+  }
 
   func setCapture(automatic: Bool, paused: Bool, board: NSPasteboard = .general) {
     sessionEpoch += 1
@@ -183,6 +225,10 @@ final class History: ObservableObject {
     }
     loaded = true
     sessionEpoch += 1
+    slots = []
+    promoted = [:]
+    legacy = false
+    pinsChanged?()
     vault = SessionVault()
     releaseShots()
     items.removeAll()
@@ -194,7 +240,8 @@ final class History: ObservableObject {
     return true
   }
   func expire(now: Date = Date()) {
-    let cutoff = now.addingTimeInterval(-Self.lifetime)
+    guard retention > 0 else { return }
+    let cutoff = now.addingTimeInterval(-Double(retention * 60))
     vault.expire(before: cutoff)
     guard items.contains(where: { !$0.pinned && $0.date <= cutoff }) else { return }
     items.removeAll { !$0.pinned && $0.date <= cutoff }
@@ -205,91 +252,133 @@ final class History: ObservableObject {
   var generation = 0
   let limit = SessionVault.limit
   var rows: [Clip] {
+    guard viewing else { return [] }
     let source: [Clip]
     switch tab {
     case .history: source = items
     case .code: source = items.filter(\.code)
     case .images: source = items.filter(\.isImage)
     case .shots: source = shots
-    case .pins: source = items.filter(\.pinned)
+    case .pins: source = slots.map(\.placeholder) + items.filter { $0.pinKind == .temporary }
     }
-    let words = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-    guard !words.isEmpty else { return source }
-    return source.filter { clip in
-      words.allSatisfy {
-        clip.origin.localizedCaseInsensitiveContains($0)
-          || clip.title.localizedCaseInsensitiveContains($0)
-      }
-    }
+    return ClipSearch.match(source, query: query)
   }
   var current: Clip? {
     let r = rows
     return r.indices.contains(selection) ? r[selection] : nil
   }
   private func insert(_ value: Clip) -> Bool {
-    guard vault.add(value) else { return false }
+    guard !promoted.values.contains(fingerprint(value.id)), vault.add(value) else { return false }
     if viewing {
-      items = vault.open()
+      refresh()
       selection = 0
     }
     return true
   }
-  func pin(_ c: Clip) { setPin(c, c.pinned ? .none : .temporary) }
-  func setPin(_ c: Clip, _ kind: PinKind) {
-    guard !suspended else { return }
-    var candidate = vault
-    var old: PinKind = .none
-    if c.file != nil {
-      guard kind != .none, var copy = materialize(c) else { return }
-      copy.date = Date()
-      old = items.first { $0.id == copy.id }?.pinKind ?? .none
-      copy.pinKind = kind
-      guard candidate.add(copy), candidate.setPin(copy.id, kind) else {
-        message = "Pins are limited to 20 MiB"
+
+  func beginRename(_ c: Clip) {
+    guard c.file == nil else { return }
+    expanded = false
+    draft = c.alias ?? ""
+    editing = c.id
+  }
+  func finishRename() {
+    guard let id = editing, var c = items.first(where: { $0.id == id }) else {
+      editing = nil
+      draft = ""
+      return
+    }
+    let text = String(draft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+    editing = nil
+    draft = ""
+    guard !Privacy.sensitive(text) || text.isEmpty else {
+      message = "Use a non-sensitive name"
+      return
+    }
+    c.alias = text.isEmpty ? nil : text
+    if let i = slots.firstIndex(where: { $0.id == id }) {
+      var next = slots
+      next[i].alias = c.alias
+      do {
+        try persistence.save(next)
+        slots = next
+      } catch {
+        message = "Could not save name"
         return
       }
     } else {
-      guard let current = items.first(where: { $0.id == c.id }), current.pinKind != kind else {
+      var updated = vault
+      updated.remove(c.id)
+      guard updated.add(c) else {
+        message = "Rename failed"
         return
       }
-      old = current.pinKind
-      guard candidate.setPin(c.id, kind) else {
-        message = "Pins are limited to 20 MiB"
-        return
-      }
+      vault = updated
     }
-    if old == .permanent || kind == .permanent {
-      guard loaded else {
-        message = "Reopen Ripple to retry loading permanent pins."
-        return
-      }
-      do { try persistence.save(candidate.open()) } catch {
-        message = "Pin unchanged. Check Keychain access and disk space."
-        return
-      }
-    }
-    vault = candidate
     message = ""
-    items = vault.open()
-    if c.file != nil {
-      message = kind == .permanent ? "Permanent pin saved" : "Temporary pin saved"
-    }
-    selection = max(0, min(selection, rows.count - 1))
+    refresh()
+    selection = rows.firstIndex(where: { $0.id == id }) ?? 0
   }
-  func remove(_ selected: Clip? = nil) {
-    guard let c = selected ?? current, c.file == nil,
-      let actual = items.first(where: { $0.id == c.id })
+  func pin(_ c: Clip) { if c.slot == nil { setPin(c, c.pinned ? .none : .temporary) } }
+  func setPin(_ c: Clip, _ kind: PinKind) {
+    guard !suspended, c.slot == nil,
+      var value = (c.file == nil ? items.first(where: { $0.id == c.id }) : materialize(c)),
+      value.pinKind != kind, !promoted.values.contains(fingerprint(value.id))
     else { return }
     var candidate = vault
-    candidate.remove(c.id)
-    if actual.pinKind == .permanent {
-      do { try persistence.save(candidate.open()) } catch {
-        message = "Permanent pin could not be removed."
+    if c.file != nil { value.date = Date() }
+    value.pinKind = kind
+    do {
+      if kind == .permanent {
+        guard loaded else {
+          message = "Unlock or upgrade existing pins first"
+          return
+        }
+        guard let number = (1...80).first(where: { n in !slots.contains { $0.number == n } }),
+          value.size <= limit / 2
+        else { throw PermanentPins.Failure.limit }
+        let slot = try PermanentPins.Slot(value, number: number)
+        let next = (slots + [slot]).sorted { $0.number < $1.number }
+        candidate.remove(value.id)
+        try candidate.reserve(next)
+        try persistence.save(next)
+        promoted[slot.id] = fingerprint(value.id)
+        slots = next
+        pinsChanged?()
+      } else if c.file != nil {
+        guard candidate.add(value) else { throw PermanentPins.Failure.limit }
+      } else {
+        guard candidate.setPin(value.id, kind) else { throw PermanentPins.Failure.limit }
+      }
+      vault = candidate
+      refresh()
+      expanded = false
+      message = kind == .permanent ? "Saved • Touch ID required to paste" : ""
+      selection = max(0, min(selection, rows.count - 1))
+    } catch PermanentPins.Failure.limit {
+      message = "Limit reached • 80 items or 20 MiB of pins"
+    } catch { message = "Pin unchanged. Check Touch ID, Keychain and disk space." }
+  }
+  func remove(_ selected: Clip? = nil) {
+    guard let c = selected ?? current, c.file == nil, items.contains(where: { $0.id == c.id })
+    else { return }
+    if c.slot != nil {
+      let next = slots.filter { $0.id != c.id }
+      do {
+        try persistence.save(next)
+        try vault.reserve(next)
+      } catch {
+        message = "Could not remove pin"
         return
       }
+      slots = next
+      promoted[c.id] = nil
+      pinsChanged?()
+    } else {
+      vault.remove(c.id)
     }
-    vault = candidate
     items.removeAll { $0.id == c.id }
+    expanded = false
     selection = max(0, min(selection, rows.count - 1))
   }
   /// Only an explicit save may retain an image or a formatted representation.
@@ -380,7 +469,9 @@ final class History: ObservableObject {
   }
   func write(_ c: Clip, plain: Bool = false, to pb: NSPasteboard = .general) -> Bool {
     guard !suspended else { return false }
-    guard let value = materialize(c) else { return false }
+    guard c.pinKind != .permanent, !promoted.values.contains(fingerprint(c.id)),
+      let value = materialize(c)
+    else { return false }
     pb.clearContents()
     let ok =
       value.data.map { pb.setData($0, forType: value.type) }

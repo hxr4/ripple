@@ -10,7 +10,7 @@ Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
 <img src="docs/assets/picker.png" width="636" alt="Ripple showing Privacy on, one temporary pin and one permanent pin">
 
-<sub>Ripple 3.3 with sample clips and a solid preview background. On macOS 26 and later, Ripple uses Liquid Glass.</sub>
+<sub>Ripple 3.4 with sample clips and a solid preview background. On macOS 26 and later, Ripple uses Liquid Glass.</sub>
 
 </div>
 
@@ -18,7 +18,13 @@ Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
 Copy a terminal command with **⌘C**. Keep working. When you need the command again, press **⌥V**, type `git`, and hit **Return**. With Accessibility enabled, Ripple pastes it into the app you were using. **⌘V still works as usual.**
 
-**New in 3.3** — Right-click any clip and choose **Temporary Pin** to keep it until Ripple quits, or **Permanent Pin** to keep it across restarts. Temporary pins survive sleep. Permanent pins use an encrypted local file with a separate key in macOS Keychain. Right-click again to change the pin type or unpin.
+**New in 3.4** — Keep a reusable string in **Permanent Pin 1**. Copy a second piece of text, focus a compatible field, press **⌃1** and authenticate with Touch ID. Ripple inserts the protected text directly. **⌘V** still pastes the second copy. The picker only shows a slot number or a name you choose. Right-click to pin, then use **⌘R** to rename.
+
+Each permanent pin has a separate Secure Enclave key. Changing fingerprints or Macs can make pins unreadable. Keep originals in a password manager. Protected text needs Accessibility and a field that accepts direct insertion. Protected images briefly use the local clipboard. The original copy can remain in other histories.
+
+**Upgrading from 3.3?** Choose **Upgrade Permanent Pins** from the menu bar after checking your originals. Migration requires Touch ID and replaces the previous file. Read the [upgrade guide](docs/guide.md) first.
+
+[Compare Ripple with Spotlight, Maccy, Paste, Raycast and CopyLocker](docs/comparison.md).
 
 **Privacy Mode** starts on. Turn the shield off to let likely secrets into history for up to **15 minutes**. Sleep, session deactivation or a relaunch turns it back on sooner. Explicitly concealed copies and known password-manager sources stay excluded. Restoring privacy only affects future copies. Remove earlier sensitive clips yourself.
 
@@ -34,12 +40,15 @@ If you only need the last thing you copied, ordinary paste is already the fastes
 | Send a screenshot you saved but never copied | Tab to **Screenshots** and choose a recent capture directly from your screenshot folder. |
 | Get an error message out of an image | Select the image and press **⇧⌘C**. Apple Vision copies recognized text locally. Check the result before running a command. |
 | Keep a few items handy during a task | **⌘P** toggles a temporary pin or unpins the selection. Right-click for both pin types. |
+| Find a named pin | **⌘R** renames without changing the paste. Fuzzy search ranks close matches first. |
+| Transform text | Right-click → **Developer Tools** for JSON, Base64, URL components, trimming and case conversion. |
+| Present your screen | Turn on **Screen Shield** to close the picker and block shortcuts. Automatic sharing detection has limits. |
 
 ## Install
 
 1. Download the **[latest release](https://github.com/hxr4/ripple/releases/latest)** for Apple silicon. Choose the installer package or unzip the archive and drag Ripple to Applications. Quit an older copy before updating.
 2. Open Ripple from Applications. Look for two overlapping squares in the menu bar. Allow clipboard access when prompted and folder access if you want screenshot browsing.
-3. Choose **Set Up Automatic Paste** in the menu and grant Accessibility to Ripple if you want Return to paste. Without it, Return copies the item and you can paste with ⌘V.
+3. Choose **Set Up Automatic Paste** in the menu and grant Accessibility to Ripple if you want Return to paste. For ordinary clips without it, Return copies the item and you can paste with ⌘V.
 4. Copy an ordinary note and press **⌥V**. Type to search. Use **↑ ↓** to navigate, **Tab** to change filters, and **Esc** to dismiss.
 
 **Signing status.** The app is ad hoc signed. The installer is unsigned and neither download is notarized. Gatekeeper may block downloaded builds. You can inspect and build the source below. An update may require granting Accessibility again. See the [setup and troubleshooting guide](docs/guide.md).
@@ -51,10 +60,10 @@ If you only need the last thing you copied, ordinary paste is already the fastes
 | **Encrypted history** | Apple CryptoKit seals clip content with AES-256-GCM using an in-memory session key. Closing the picker releases the decrypted list. |
 | **Automatic text history** | Saves eligible text locally. No automatic images or rich formatting. Enabling or resuming skips the preceding copy. |
 | **Credential filtering** | Privacy Mode screens for common API keys, private keys, likely passwords, PINs and authentication headers. Turning it off temporarily allows sensitive text. |
-| **Short retention** | Ordinary clips expire after an hour or earlier on sleep, session deactivation or quit. Temporary pins last until quit. Permanent pins stay on disk until removed. |
-| **Your controls** | **⌘Delete** removes one item. **Clear History** removes all clips and pins. **Pause Clipboard** stops new captures. |
+| **Short retention** | Ordinary clips expire after an hour by default, or earlier on sleep, session deactivation or quit. Temporary pins last until quit. Permanent pins stay on disk until removed. |
+| **Your controls** | **⌘Delete** removes an ordinary clip. Right-click to delete a permanent pin. **Clear History** removes all clips and pins. **Pause Clipboard** stops new captures. |
 
-Ripple uses no account, ad tracking or clipboard upload service. Only permanent pins are deliberately written to disk. It holds up to 80 clips in a 40 MiB payload budget. On-demand OCR and screenshot copies do not automatically enter history.
+Ripple uses no account, ad tracking or clipboard upload service. Only permanent pins are deliberately written to disk. It holds up to 80 clips in a 40 MiB payload budget. Both pin types share a 20 MiB limit and the 80 slots. Choose 15 minutes, 1, 6 or 24 hours or until sleep or quit for unpinned clips. On-demand OCR and screenshot copies do not automatically enter history.
 
 The system clipboard remains separate. Ripple needs readable content while checking a copy and while the picker is open. Encryption cannot protect against someone controlling the running process or using your unlocked Mac.
 

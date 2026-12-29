@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.0 — 2026-12-29
+
+- Added per-pin Secure Enclave protection, explicit Touch ID migration, direct protected text insertion and stable Control-number shortcuts.
+- Added Screen Shield, names, fuzzy search, retention choices and offline developer tools.
+- Enabled hardened runtime and added tests for encrypted storage, migration, tampering and slot stability.
+
 ## 3.3.0 — 2026-12-29
 
 - Added a Privacy Mode shield and menu switch. Turning filtering off permits sensitive text for up to 15 minutes.

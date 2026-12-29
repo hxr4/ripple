@@ -7,6 +7,7 @@ import ImageIO
 struct SessionVault {
   struct Payload: Codable {
     let title: String
+    let alias: String?
     let origin: String
     let data: Data?
     let type: String
@@ -15,6 +16,7 @@ struct SessionVault {
     let id: String
     init(_ clip: Clip) {
       title = clip.title
+      alias = clip.alias
       origin = clip.origin
       data = clip.data
       type = clip.type.rawValue
@@ -26,7 +28,7 @@ struct SessionVault {
       let preview = data.flatMap { thumbnail(CGImageSourceCreateWithData($0 as CFData, nil)) }
       return Clip(
         id: id, title: title, origin: origin, date: date, data: data, type: .init(type),
-        preview: preview, pinKind: pin, rich: rich, richType: .init(richType))
+        preview: preview, pinKind: pin, rich: rich, richType: .init(richType), alias: alias)
     }
   }
   private struct Entry {
@@ -41,6 +43,21 @@ struct SessionVault {
   private let encryptionKey = SymmetricKey(size: .bits256)
   private let indexKey = SymmetricKey(size: .bits256)
   static let limit = 40 * 1024 * 1024
+  var reservedCount = 0
+  var reservedBytes = 0
+  var pinBytes: Int { entries.filter(\.pinned).reduce(0) { $0 + $1.size } }
+  mutating func reserve(_ slots: [PermanentPins.Slot]) throws {
+    reservedCount = slots.count
+    reservedBytes = slots.reduce(0) { $0 + $1.size }
+    guard reservedBytes + pinBytes <= Self.limit / 2 else { throw PermanentPins.Failure.limit }
+    var bytes = entries.reduce(0) { $0 + $1.size }
+    while entries.count + reservedCount > 80 || bytes + reservedBytes > Self.limit {
+      guard let i = entries.lastIndex(where: { !$0.pinned }) else {
+        throw PermanentPins.Failure.limit
+      }
+      bytes -= entries.remove(at: i).size
+    }
+  }
   var count: Int { entries.count }
 
   private func index(_ id: String) -> Data {
@@ -54,7 +71,14 @@ struct SessionVault {
       promote(clip.id)
       return true
     }
-    let payload = Payload(clip)
+    var updated = clip
+    if updated.alias == nil, let old = entries.first(where: { $0.index == tag }),
+      let bytes = try? AES.GCM.open(old.box, using: encryptionKey, authenticating: tag),
+      let value = try? PropertyListDecoder().decode(Payload.self, from: bytes)
+    {
+      updated.alias = value.alias
+    }
+    let payload = Payload(updated)
     let encoder = PropertyListEncoder()
     encoder.outputFormat = .binary
     guard let data = try? encoder.encode(payload),
@@ -63,14 +87,15 @@ struct SessionVault {
     let kind = clip.pinned ? clip.pinKind : existing
     var list = entries.filter { $0.index != tag }
     if kind != .none
-      && list.filter(\.pinned).reduce(0, { $0 + $1.size }) + clip.size > Self.limit / 2
+      && list.filter(\.pinned).reduce(0, { $0 + $1.size }) + reservedBytes + clip.size > Self.limit
+        / 2
     {
       return false
     }
     list.insert(
       Entry(index: tag, box: box, size: clip.size, date: clip.date, pin: kind), at: 0)
     var bytes = list.reduce(0) { $0 + $1.size }
-    while list.count > 80 || bytes > Self.limit {
+    while list.count + reservedCount > 80 || bytes + reservedBytes > Self.limit {
       guard let i = list.lastIndex(where: { !$0.pinned }), i != 0 else { return false }
       bytes -= list.remove(at: i).size
     }
@@ -93,7 +118,8 @@ struct SessionVault {
     let tag = index(id)
     guard let i = entries.firstIndex(where: { $0.index == tag }) else { return false }
     if pin != .none && !entries[i].pinned
-      && entries.filter(\.pinned).reduce(0, { $0 + $1.size }) + entries[i].size > Self.limit / 2
+      && entries.filter(\.pinned).reduce(0, { $0 + $1.size }) + reservedBytes + entries[i].size
+        > Self.limit / 2
     {
       return false
     }

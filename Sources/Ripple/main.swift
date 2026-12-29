@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import LocalAuthentication
 import ServiceManagement
 import SwiftUI
 
@@ -21,6 +22,10 @@ func shortcut(_ next: EventHandlerCallRef?, _ event: EventRef?, _ ref: UnsafeMut
     identifier.signature == 0x5250_504C
   else { return OSStatus(eventNotHandledErr) }
   DispatchQueue.main.async {
+    if identifier.id > 10 {
+      controller.pasteSlot(Int(identifier.id) - 10)
+      return
+    }
     if controller.panel.isVisible { controller.dismiss() } else { controller.show() }
   }
   return noErr
@@ -28,9 +33,15 @@ func shortcut(_ next: EventHandlerCallRef?, _ event: EventRef?, _ ref: UnsafeMut
 
 final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
   let h = History()
+  var shield = UserDefaults.standard.bool(forKey: "screenShield")
+  var slotKeys = [Int: EventHotKeyRef]()
+  var auth: LAContext?
+  var imageChange: Int?
+  func applicationWillTerminate(_ notification: Notification) { cancelSecure() }
   var status: NSStatusItem!
   var panel: Panel!
   var hotKey: EventHotKeyRef?
+  var shareWatch: Timer?
   var polling: Timer?
   var permissions: Timer?
   var monitor: Any?
@@ -49,6 +60,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       contentRect: NSRect(x: 0, y: 0, width: 660, height: 460),
       styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView], backing: .buffered,
       defer: false)
+    panel.sharingType = .none
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(displayChanged),
+      name: NSApplication.didChangeScreenParametersNotification, object: nil)
     panel.isFloatingPanel = true
     panel.level = .popUpMenu
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
@@ -74,6 +89,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     var spec = EventTypeSpec(
       eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
     InstallEventHandler(GetApplicationEventTarget(), shortcut, 1, &spec, nil, nil)
+    h.pinsChanged = { [weak self] in self?.registerSlots() }
+    h.restorePins()
     register()
     h.ready = CGPreflightPostEventAccess()
     let center = NSWorkspace.shared.notificationCenter
@@ -93,11 +110,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     if hotKey == nil { status.button?.toolTip = "Ripple • ⌥V unavailable" }
   }
   func register() {
+    registerSlots()
     if let key = hotKey {
       UnregisterEventHotKey(key)
       hotKey = nil
     }
-    guard !h.paused, !h.suspended else { return }
+    guard !shield, !h.paused, !h.suspended else { return }
     let identifier = EventHotKeyID(signature: 0x5250_504C, id: 1)
     RegisterEventHotKey(
       UInt32(kVK_ANSI_V), UInt32(optionKey), identifier, GetApplicationEventTarget(), 0, &hotKey)
@@ -132,7 +150,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       menu.addItem(item)
       return item
     }
-    _ = add("Open Ripple    ⌥V", #selector(openMenu))
+    if !shield { _ = add("Open Ripple    ⌥V", #selector(openMenu)) }
     if !h.ready {
       _ = add("Set Up Automatic Paste…", #selector(enable))
     } else {
@@ -143,6 +161,22 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     add("Privacy Mode", #selector(togglePrivacy)).state = h.privacyOn ? .on : .off
     add("Automatically Save Text", #selector(toggleAutomatic)).state =
       h.automatic ? .on : .off
+    add("Screen Shield", #selector(toggleShield)).state = shield ? .on : .off
+    if h.legacy { _ = add("Upgrade Permanent Pins…", #selector(migratePins)) }
+    let options = NSMenu()
+    for (n, title) in zip(
+      History.intervals, ["15 minutes", "1 hour", "6 hours", "24 hours", "Until sleep or quit"])
+    {
+      let choice = NSMenuItem(
+        title: title, action: #selector(retentionChanged(_:)), keyEquivalent: "")
+      choice.target = self
+      choice.tag = n
+      choice.state = h.retention == n ? .on : .off
+      options.addItem(choice)
+    }
+    let retention = NSMenuItem(title: "Keep Unpinned History", action: nil, keyEquivalent: "")
+    retention.submenu = options
+    menu.addItem(retention)
     _ = add("Privacy Policy", #selector(showPrivacyPolicy))
     _ = add(h.paused ? "Resume Clipboard" : "Pause Clipboard", #selector(pause))
     _ = add("Clear History…", #selector(clearHistory))
@@ -159,6 +193,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
   }
   @objc func openMenu() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.show() } }
   @objc func pause() {
+    cancelSecure()
     hide()
     h.setCapture(automatic: h.automatic, paused: !h.paused)
     status.button?.appearsDisabled = h.paused
@@ -171,6 +206,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     }
   }
   @objc func sessionChanged(_ notification: Notification) {
+    cancelSecure()
     switch notification.name {
     case NSWorkspace.willSleepNotification:
       hide()
@@ -247,13 +283,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     }
   }
   func hide() {
+    shareWatch?.invalidate()
+    shareWatch = nil
     h.closing = false
     if panel.isVisible { panel.orderOut(nil) }
     panel.contentView = nil
     h.endViewing()
   }
   func show() {
-    guard !h.suspended else { return }
+    guard auth == nil, !h.suspended, !sharing else {
+      NSSound.beep()
+      return
+    }
     if panel.isVisible {
       panel.makeKeyAndOrderFront(nil)
       return
@@ -287,6 +328,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     panel.setFrame(
       NSRect(x: round(f.midX - 318), y: top - height, width: 636, height: height), display: false)
     panel.makeKeyAndOrderFront(nil)
+    shareWatch = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
+      self?.displayChanged()
+    }
   }
   func fit(_ height: CGFloat) {
     guard panel.isVisible, !h.closing else { return }
@@ -295,6 +339,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     panel.invalidateShadow()
   }
   func choose(_ c: Clip, _ copyOnly: Bool, _ plain: Bool = false) {
+    guard !sharing else {
+      hide()
+      return
+    }
+    if let number = c.slot {
+      if !copyOnly {
+        pasteSlot(number)
+      } else {
+        h.message = "Permanent pins require Touch ID to paste"
+      }
+      return
+    }
     guard h.write(c, plain: plain) else { return }
     let destination = target?.processIdentifier
     let pastedChange = h.count
@@ -302,7 +358,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     hide()
     guard !copyOnly, CGPreflightPostEventAccess() else { return }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) {
-      guard !self.h.suspended, self.h.sessionEpoch == epoch,
+      guard !self.sharing, !self.h.suspended, self.h.sessionEpoch == epoch,
         NSPasteboard.general.changeCount == pastedChange, destination != nil,
         NSWorkspace.shared.frontmostApplication?.processIdentifier == destination,
         !self.panel.isVisible
@@ -319,6 +375,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     }
   }
   func handle(_ e: NSEvent) -> Bool {
+    if h.editing != nil {
+      switch e.keyCode {
+      case 53:
+        h.editing = nil
+        h.draft = ""
+      case 36, 76: h.finishRename()
+      default: return false
+      }
+      return true
+    }
     let flags = e.modifierFlags
     if e.keyCode == 53 {
       if h.expanded { h.expanded = false } else { dismiss() }
@@ -333,7 +399,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       }
       switch e.charactersIgnoringModifiers?.lowercased() {
       case "s": saveCurrent(formatted: flags.contains(.shift))
-      case "y": if h.current != nil { h.expanded.toggle() }
+      case "r": if let c = h.current { h.beginRename(c) }
+      case "y": if h.current != nil && h.current?.slot == nil { h.expanded.toggle() }
       case "v": panel.firstResponder?.tryToPerform(#selector(NSText.paste(_:)), with: nil)
       case "c":
         if let c = h.current {
@@ -345,7 +412,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
         }
       case "p": if let c = h.current { h.pin(c) }
       case "a": panel.firstResponder?.tryToPerform(#selector(NSText.selectAll(_:)), with: nil)
-      default: if e.keyCode == 51 { h.remove() } else { return false }
+      default: if e.keyCode == 51 && h.current?.slot == nil { h.remove() } else { return false }
       }
       return true
     }

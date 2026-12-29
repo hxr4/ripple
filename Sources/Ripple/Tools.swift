@@ -1,0 +1,70 @@
+import Foundation
+
+enum DeveloperTool: String, CaseIterable {
+  case pretty = "Format JSON"
+  case compact = "Minify JSON"
+  case encode = "Base64 Encode"
+  case decode = "Base64 Decode"
+  case url = "Encode URL Component"
+  case unurl = "Decode URL Component"
+  case strip = "Trim Whitespace"
+  case lower = "Lowercase"
+  case upper = "Uppercase"
+  func transform(_ text: String) -> String? {
+    switch self {
+    case .pretty, .compact:
+      guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)),
+        let data = try? JSONSerialization.data(
+          withJSONObject: object,
+          options: self == .pretty
+            ? [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes] : [.withoutEscapingSlashes])
+      else { return nil }
+      return String(data: data, encoding: .utf8)
+    case .encode: return Data(text.utf8).base64EncodedString()
+    case .decode:
+      return Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap {
+        String(data: $0, encoding: .utf8)
+      }
+    case .url:
+      return text.addingPercentEncoding(
+        withAllowedCharacters: CharacterSet(
+          charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"))
+    case .unurl: return text.removingPercentEncoding
+    case .strip: return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    case .lower: return text.lowercased()
+    case .upper: return text.uppercased()
+    }
+  }
+}
+
+enum ClipSearch {
+  static func score(_ term: String, _ value: String) -> Int? {
+    if value == term { return 0 }
+    if value.hasPrefix(term) { return 1 }
+    if value.contains(term) { return 2 }
+    guard term.count >= 2, term.count <= 64 else { return nil }
+    var index = term.startIndex
+    var last = -1
+    var gaps = 0
+    for (i, c) in value.prefix(512).enumerated() where c == term[index] {
+      if last >= 0 { gaps += i - last - 1 }
+      last = i
+      index = term.index(after: index)
+      if index == term.endIndex { return 10 + gaps }
+    }
+    return nil
+  }
+  static func match(_ source: [Clip], query: String) -> [Clip] {
+    let terms = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
+    guard !terms.isEmpty else { return source }
+    return source.compactMap { c -> (Clip, Int)? in
+      let values = [c.alias, c.title, c.origin].compactMap { $0?.lowercased() }
+      var total = 0
+      for word in terms {
+        guard let best = values.compactMap({ score(word, $0) }).min() else { return nil }
+        total += best
+      }
+      return (c, total)
+    }.sorted { $0.1 < $1.1 }.map { $0.0 }
+  }
+}

@@ -1,5 +1,6 @@
 import AppKit
 import CryptoKit
+import LocalAuthentication
 
 let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 defer { try? FileManager.default.removeItem(at: scratch) }
@@ -319,11 +320,25 @@ precondition(!FileManager.default.fileExists(atPath: store.file.path))
 stage("permanent fixture")
 precondition(pins.capture(board))
 pins.setPin(pins.current!, .permanent)
+pins.switchTo(.pins)
 precondition(pins.current?.pinKind == .permanent)
 let bytes = try Data(contentsOf: store.file)
 precondition(bytes.range(of: Data("permanent fixture".utf8)) == nil)
 let restored = try store.read()
-precondition(restored.map(\.title) == ["permanent fixture"])
+let clear = try restored[0].unlock(using: LAContext())
+precondition(clear.title == "permanent fixture" && pins.current?.title == "Permanent pin 1")
+precondition(!pins.write(pins.current!, to: board))
+pins.query = "fixture"
+precondition(pins.rows.count == 1 && pins.rows.first?.pinKind == .temporary)
+pins.query = ""
+pins.beginRename(pins.current!)
+pins.draft = "Lab machine"
+pins.finishRename()
+let named = try Data(contentsOf: store.file)
+precondition(named.range(of: Data("Lab machine".utf8)) == nil)
+let attrs = try FileManager.default.attributesOfItem(atPath: store.file.path)
+precondition(attrs[.posixPermissions] as? Int == 0o600)
+
 pins.suspend("display", board: board)
 pins.resume("display", board: board)
 pins.beginViewing()
@@ -332,18 +347,17 @@ precondition(pins.privacyOn && pins.items.count == 2 && pins.items.allSatisfy(\.
 let afterRestart = fresh()
 precondition(afterRestart.items.count == 1 && afterRestart.current?.pinKind == .permanent)
 afterRestart.setPin(afterRestart.current!, .temporary)
-precondition(fresh().items.isEmpty && afterRestart.current?.pinKind == .temporary)
-afterRestart.setPin(afterRestart.current!, .permanent)
+precondition(fresh().current?.label == "Lab machine" && afterRestart.current?.pinKind == .permanent)
 afterRestart.setPin(afterRestart.current!, .none)
-precondition(fresh().items.isEmpty && afterRestart.current?.pinned == false)
-afterRestart.setPin(afterRestart.current!, .permanent)
+precondition(afterRestart.current?.slot == 1)
 afterRestart.remove()
 precondition(fresh().items.isEmpty)
 board.clearContents()
 board.setData(testClip.data!, forType: .png)
 precondition(afterRestart.capture(board, manual: true))
 afterRestart.setPin(afterRestart.current!, .permanent)
-precondition(fresh().current?.data == testClip.data)
+let lockedImage = try fresh().slots[0].unlock(using: LAContext())
+precondition(lockedImage.data == testClip.data && fresh().current?.data == nil)
 let bad = PermanentPins(file: store.file, key: { _ in throw PermanentPins.Failure.keychain })
 let locked = History(preferences: prefs, board: board, persistence: bad)
 locked.beginViewing()
@@ -363,7 +377,83 @@ print(
 )
 let shot = Clip(id: file.path, title: "Screenshot", origin: "Screenshot", type: .png, file: file)
 afterRestart.setPin(shot, .permanent)
-precondition(fresh().current?.isImage == true && fresh().current?.file == nil)
-afterRestart.setPin(shot, .temporary)
-precondition(fresh().items.isEmpty && afterRestart.current?.pinKind == .temporary)
-print("Screenshot pin stores image bytes and supports conversion")
+let photo = try fresh().slots[0].unlock(using: LAContext())
+precondition(photo.data != nil && fresh().current?.preview == nil)
+precondition(afterRestart.clear(board))
+print("Protected image, non-disclosure and alias checks passed")
+let newHistory = fresh()
+stage("swift deployment")
+precondition(newHistory.capture(board))
+newHistory.beginRename(newHistory.current!)
+newHistory.draft = "Staging server"
+newHistory.finishRename()
+newHistory.query = "stg svr"
+precondition(newHistory.current?.title == "swift deployment")
+newHistory.query = ""
+newHistory.retention = 15
+precondition(fresh().retention == 15)
+newHistory.expire(now: Date().addingTimeInterval(910))
+precondition(newHistory.items.isEmpty)
+for i in 1...10 {
+  stage("test node \(i)")
+  precondition(newHistory.capture(board))
+  newHistory.setPin(newHistory.current!, .permanent)
+}
+precondition(newHistory.slots.map(\.number) == Array(1...10))
+newHistory.remove(newHistory.items[0])
+precondition(fresh().slots.first?.number == 2)
+stage("replacement node")
+precondition(newHistory.capture(board))
+newHistory.setPin(newHistory.current!, .permanent)
+let stable = try fresh().slots[1].unlock(using: LAContext())
+precondition(stable.title == "test node 2")
+var damaged = try Data(contentsOf: store.file)
+damaged[damaged.count - 1] ^= 1
+try damaged.write(to: store.file)
+precondition(fresh().items.isEmpty)
+precondition(newHistory.clear(board))
+struct Old: Codable {
+  let value: SessionVault.Payload
+  let date: Date
+}
+let old = Old(
+  value: SessionVault.Payload(Clip(id: "legacy", title: "migration fixture", origin: "Test")),
+  date: Date())
+let oldBytes = try AES.GCM.seal(
+  PropertyListEncoder().encode([old]), using: testKey,
+  authenticating: Data("Ripple.permanent-pins.v1".utf8)
+).combined!
+try oldBytes.write(to: store.file)
+let upgrade = fresh()
+precondition(upgrade.legacy && upgrade.items.isEmpty)
+try upgrade.upgrade()
+let migrated = try fresh().slots[0].unlock(using: LAContext())
+precondition(migrated.title == "migration fixture" && fresh().current?.title == "Permanent pin 1")
+precondition(DeveloperTool.compact.transform("{ \"ok\": true }") == "{\"ok\":true}")
+precondition(DeveloperTool.pretty.transform("invalid") == nil)
+precondition(DeveloperTool.decode.transform(DeveloperTool.encode.transform("🧪")!) == "🧪")
+precondition(DeveloperTool.url.transform("a b/") == "a%20b%2F")
+print(
+  "Stable slots, tamper rejection, migration, rename, fuzzy search, retention and transforms passed"
+)
+
+var full = SessionVault()
+let occupied = fresh().slots
+try full.reserve(occupied)
+for n in 1...79 {
+  precondition(
+    full.add(Clip(id: "item-\(n)", title: "item \(n)", origin: "Test", pinKind: .temporary)))
+}
+precondition(!full.add(Clip(id: "overflow", title: "overflow", origin: "Test")))
+precondition(full.count + occupied.count == 80)
+var sized = SessionVault()
+try sized.reserve(occupied)
+let oversizedPin = Clip(
+  id: "too-large", title: "image", origin: "Test", data: Data(count: SessionVault.limit / 2),
+  type: .png, pinKind: .temporary)
+precondition(!sized.add(oversizedPin))
+precondition(ClipSearch.score("abc", "abc")! < ClipSearch.score("abc", "a b c")!)
+precondition(ClipSearch.score("abc", "cba") == nil)
+precondition(DeveloperTool.decode.transform("!!!!") == nil)
+precondition(DeveloperTool.unurl.transform("a%2Fb") == "a/b")
+print("Combined pin count and payload ceilings, search rank and invalid input passed")

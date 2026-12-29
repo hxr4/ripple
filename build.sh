@@ -15,7 +15,7 @@ iconutil -c icns "$tmp/Ripple.iconset" -o "$app/Contents/Resources/Ripple.icns"
 swift build -c release --arch arm64
 bin="$(swift build -c release --arch arm64 --show-bin-path)"
 cp "$bin/Ripple" "$app/Contents/MacOS/"
-codesign --force --sign - --identifier local.hari.RippleClipboard "$app"
+codesign --force --options runtime --sign - --identifier local.hari.RippleClipboard "$app"
 codesign --verify --strict "$app"
 rm -rf "$out"
 ditto "$app" "$out"
