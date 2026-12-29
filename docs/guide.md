@@ -42,6 +42,8 @@ The shield in the search bar and Privacy Mode in the menu bar control the same s
 
 ### Permissions
 
+Ripple checks two operations independently. **Field Access Active** means macOS reports Accessibility trust for the running app. Protected text goes directly to a supported field. **Automatic Paste Active** refers to sending a paste keystroke for ordinary clips and protected images. If a protected text paste fails, check the field access message. A website or terminal can reject insertion even when macOS allows Accessibility.
+
 If the footer says Copy instead of Paste, use the Ripple menu bar icon and choose Set Up Automatic Paste. In System Settings → Privacy & Security → Accessibility, approve the copy in Applications. If an old Ripple entry is already on but the new build lacks access, remove only the old Ripple entry and add the installed app again. Quit and reopen if necessary. Ripple rechecks event-posting access each time the picker opens. Ordinary entries remain available for manual copy.
 
 Allow clipboard access when prompted. For background collection, select Always Allow for Ripple in Paste from Other Apps if available. Allow access to the screenshot directory when prompted. Launch at Login is optional in the menu.

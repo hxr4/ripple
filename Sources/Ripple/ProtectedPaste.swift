@@ -108,16 +108,38 @@ extension Controller {
     }
   }
 
-  private func focused(_ pid: pid_t) -> AXUIElement? {
+  // Ask the actual target. A keyboard-event preflight does not test AX text insertion.
+  private func focused(_ pid: pid_t, report: Bool = false) -> AXUIElement? {
     let app = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(app, 0.4)
+    AXUIElementSetMessagingTimeout(app, 0.6)
     var value: CFTypeRef?
-    guard
-      AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &value)
-        == .success,
-      let value, CFGetTypeID(value) == AXUIElementGetTypeID()
-    else { return nil }
+    let status = AXUIElementCopyAttributeValue(
+      app, kAXFocusedUIElementAttribute as CFString, &value)
+    guard status == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() else {
+      if report {
+        if status == .apiDisabled || !AXIsProcessTrusted() {
+          let alert = NSAlert()
+          alert.messageText = "macOS denied field access"
+          alert.informativeText =
+            "The running Ripple build could not read the focused field (AX \(status.rawValue)). If Ripple is already enabled, remove the old entry and add /Applications/Ripple.app. Quit and reopen Ripple after granting access."
+          alert.addButton(withTitle: "Open Accessibility")
+          alert.addButton(withTitle: "Cancel")
+          if alert.runModal() == .alertFirstButtonReturn { requestFieldAccess() }
+        } else {
+          notice(
+            "This app did not provide a focused field (AX \(status.rawValue)). Click inside a text document and try again."
+          )
+        }
+      }
+      return nil
+    }
     return (value as! AXUIElement)
+  }
+  @objc func requestFieldAccess() {
+    let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
+    _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
+    NSWorkspace.shared.open(
+      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
   }
 
   func pasteSlot(_ number: Int) {
@@ -130,16 +152,11 @@ extension Controller {
     }
     hide()
     let pid = destination.processIdentifier
-    guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else {
-      notice("Enable Ripple in Accessibility to paste permanent pins.")
+    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+      notice("The destination app changed. Focus a field and try again.")
       return
     }
-    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-      let field = focused(pid)
-    else {
-      notice("Focus an editable field first.")
-      return
-    }
+    guard let field = focused(pid, report: true) else { return }
     func valid() -> Bool {
       guard !destination.isTerminated,
         NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
@@ -160,6 +177,12 @@ extension Controller {
         return
       }
       if let image = payload.data {
+        guard CGPreflightPostEventAccess() else {
+          self.notice(
+            "Image paste requires keyboard event access. Use Set Up Automatic Paste in the Ripple menu."
+          )
+          return
+        }
         self.sendImage(image, .init(payload.type), to: pid)
       } else {
         // Never put protected text on any pasteboard, even as a compatibility fallback.

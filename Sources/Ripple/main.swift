@@ -157,6 +157,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       let item = NSMenuItem(title: "Automatic Paste Active", action: nil, keyEquivalent: "")
       menu.addItem(item)
     }
+    if AXIsProcessTrusted() {
+      menu.addItem(NSMenuItem(title: "Field Access Active", action: nil, keyEquivalent: ""))
+    } else {
+      _ = add("Set Up Field Access…", #selector(requestFieldAccess))
+    }
     h.checkPrivacy()
     add("Privacy Mode", #selector(togglePrivacy)).state = h.privacyOn ? .on : .off
     add("Automatically Save Text", #selector(toggleAutomatic)).state =
