@@ -139,7 +139,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       let item = NSMenuItem(title: "Automatic Paste Active", action: nil, keyEquivalent: "")
       menu.addItem(item)
     }
-    add("Automatically Save Filtered Text", #selector(toggleAutomatic)).state =
+    h.checkPrivacy()
+    add("Privacy Mode", #selector(togglePrivacy)).state = h.privacyOn ? .on : .off
+    add("Automatically Save Text", #selector(toggleAutomatic)).state =
       h.automatic ? .on : .off
     _ = add("Privacy Policy", #selector(showPrivacyPolicy))
     _ = add(h.paused ? "Resume Clipboard" : "Pause Clipboard", #selector(pause))
@@ -187,6 +189,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     register()
     startPolling()
   }
+  @objc func togglePrivacy() { h.setPrivacy(!h.privacyOn) }
   @objc func toggleAutomatic() {
     h.setCapture(automatic: !h.automatic, paused: h.paused)
     startPolling()
@@ -204,12 +207,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     let a = NSAlert()
     a.messageText = "Clear all Ripple history?"
     a.informativeText =
-      "Pinned clips will also be removed. Your system clipboard and screenshot files will stay intact."
+      "This removes temporary pins and deletes permanent pins from disk. Your system clipboard and screenshot files will stay intact."
     a.addButton(withTitle: "Clear")
     a.addButton(withTitle: "Cancel")
     if a.runModal() == .alertFirstButtonReturn {
       hide()
-      h.clear()
+      if !h.clear() {
+        let failure = NSAlert()
+        failure.messageText = "History was not cleared"
+        failure.informativeText = h.message
+        failure.runModal()
+      }
     }
   }
   @objc func login() {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.0 — 2026-12-29
+
+- Added a Privacy Mode shield and menu switch. Turning filtering off permits sensitive text for up to 15 minutes.
+- Added Temporary Pin and Permanent Pin to the right-click menu. Pins survive sleep. Only permanent pins survive relaunch.
+- Encrypted the permanent collection separately using a local macOS Keychain key.
+- Updated the bundled policy and added tests for expiry, pin conversion, persistence and storage errors.
+
 ## 3.2.0 — 2026-12-28
 
 - Enabled filtered plain-text history by default. Manual and paused settings persist across launches.

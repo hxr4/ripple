@@ -101,7 +101,11 @@ struct PickerView: View {
             : .system(size: 15, weight: .semibold)
         )
         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-        Text(c.origin + "  ·  " + age(c.date) + (c.rich != nil ? "  ·  Formatted" : "")).font(
+        Text(
+          c.origin + "  ·  " + age(c.date)
+            + (c.pinKind == .permanent ? "  ·  Permanent" : c.pinned ? "  ·  Temporary" : "")
+            + (c.rich != nil ? "  ·  Formatted" : "")
+        ).font(
           .system(size: 11.5, weight: .medium)
         ).foregroundStyle(.white.opacity(0.58)).lineLimit(1)
       }
@@ -112,7 +116,7 @@ struct PickerView: View {
           Image(systemName: c.pinned ? "pin.fill" : "pin").foregroundStyle(
             .white.opacity(c.pinned ? 1 : 0.55)
           ).frame(width: 23, height: 30)
-        }.buttonStyle(.plain).help("Pin or unpin  ⌘P")
+        }.buttonStyle(.plain).help("Temporary pin or unpin  ⌘P • Right-click for both pin types")
       }
       Text(i < 9 ? "⌘\(i+1)" : "").font(.system(size: 12, weight: .medium, design: .monospaced))
         .frame(width: 25).foregroundStyle(.white.opacity(active ? 0.8 : 0.4))
@@ -138,12 +142,13 @@ struct PickerView: View {
         if c.rich != nil {
           Button(h.ready ? "Paste Plain Text" : "Copy Plain Text") { choose(c, false, true) }
         }
+        Divider()
+        Button("Temporary Pin") { h.setPin(c, .temporary) }.disabled(c.pinKind == .temporary)
+        Button("Permanent Pin") { h.setPin(c, .permanent) }.disabled(c.pinKind == .permanent)
         if c.file == nil {
-          Button(c.pinned ? "Unpin" : "Pin") { h.pin(c) }
-          Button("Remove from History") {
-            h.selection = i
-            h.remove()
-          }
+          if c.pinned { Button("Unpin") { h.setPin(c, .none) } }
+          Divider()
+          Button("Remove from History") { h.remove(c) }
         }
       }
   }
@@ -159,6 +164,21 @@ struct PickerView: View {
           h.selection = 0
           h.expanded = false
         }.accessibilityLabel("Search clipboard")
+      Button {
+        h.setPrivacy(!h.privacyOn)
+        focused = true
+      } label: {
+        HStack(spacing: 5) {
+          Image(systemName: h.privacyOn ? "checkmark.shield" : "exclamationmark.shield.fill")
+          Text(h.privacyOn ? "Privacy on" : "Privacy off")
+        }.font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(h.privacyOn ? Color.white.opacity(0.76) : Color.orange)
+          .padding(.horizontal, 10).frame(height: 28).background(
+            .white.opacity(0.08), in: Capsule())
+      }.buttonStyle(.plain).help(
+        h.privacyOn
+          ? "On • Skip likely secrets. Click to allow sensitive text for 15 minutes."
+          : "Off • Sensitive text may enter history. Click to restore filtering now.")
       if !h.query.isEmpty {
         Button {
           h.query = ""

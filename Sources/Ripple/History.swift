@@ -26,7 +26,8 @@ struct Clip: Identifiable {
   var type: NSPasteboard.PasteboardType = .string
   var file: URL?
   var preview: NSImage?
-  var pinned = false
+  var pinKind: PinKind = .none
+  var pinned: Bool { pinKind != .none }
   var rich: Data?
   var richType: NSPasteboard.PasteboardType = .rtf
   var isImage: Bool { type != .string }
@@ -83,12 +84,53 @@ final class History: ObservableObject {
   private let preferences: UserDefaults
   private var vault = SessionVault()
   private var viewing = false
+  private let persistence: PermanentPins
+  private var loaded = false
+  @Published private(set) var privacyOn = true
+  private var deadline: ContinuousClock.Instant?
+  private var reset: Timer?
+  func setPrivacy(
+    _ enabled: Bool, board: NSPasteboard = .general, now: ContinuousClock.Instant = .now
+  ) {
+    reset?.invalidate()
+    reset = nil
+    deadline = enabled ? nil : now.advanced(by: .seconds(900))
+    privacyOn = enabled
+    sessionEpoch += 1
+    count = board.changeCount
+    if !enabled {
+      let timer = Timer(timeInterval: 900, repeats: false) { [weak self] _ in
+        self?.setPrivacy(true, board: board)
+      }
+      reset = timer
+      RunLoop.main.add(timer, forMode: .common)
+    }
+  }
+  func checkPrivacy(now: ContinuousClock.Instant = .now, board: NSPasteboard = .general) {
+    if let deadline, now >= deadline { setPrivacy(true, board: board) }
+  }
+  private var filtering: Bool { privacyOn || deadline.map { ContinuousClock.now >= $0 } != false }
+  private func restorePins() {
+    guard !loaded else { return }
+    do {
+      var candidate = vault
+      for c in try persistence.read().reversed() {
+        guard candidate.add(c) else { throw PermanentPins.Failure.limit }
+      }
+      vault = candidate
+      loaded = true
+    } catch { message = "Permanent pins unavailable. Check Keychain access and reopen Ripple." }
+  }
   var storedCount: Int { vault.count }
   private(set) var suspensions = Set<String>()
   var suspended: Bool { !suspensions.isEmpty }
   private(set) var sessionEpoch = 0
 
-  init(preferences: UserDefaults = .standard, board: NSPasteboard = .general) {
+  init(
+    preferences: UserDefaults = .standard, board: NSPasteboard = .general,
+    persistence: PermanentPins = .local
+  ) {
+    self.persistence = persistence
     self.preferences = preferences
     automatic = preferences.object(forKey: "filteredAutomaticText") as? Bool ?? true
     paused = preferences.bool(forKey: "capturePaused")
@@ -96,6 +138,8 @@ final class History: ObservableObject {
   }
 
   func beginViewing() {
+    guard !suspended else { return }
+    restorePins()
     guard !suspended else { return }
     expire()
     viewing = true
@@ -113,7 +157,8 @@ final class History: ObservableObject {
   func suspend(_ reason: String, board: NSPasteboard = .general) {
     suspensions.insert(reason)
     endViewing()
-    clear(board)
+    setPrivacy(true, board: board)
+    vault.discardUnpinned()
   }
   func resume(_ reason: String, board: NSPasteboard = .general) {
     guard suspensions.remove(reason) != nil else { return }
@@ -131,7 +176,12 @@ final class History: ObservableObject {
     self.paused = paused
     count = board.changeCount
   }
-  func clear(_ board: NSPasteboard = .general) {
+  @discardableResult func clear(_ board: NSPasteboard = .general) -> Bool {
+    do { try persistence.save([]) } catch {
+      message = "Could not delete the permanent pin file."
+      return false
+    }
+    loaded = true
     sessionEpoch += 1
     vault = SessionVault()
     releaseShots()
@@ -141,12 +191,13 @@ final class History: ObservableObject {
     message = ""
     expanded = false
     count = board.changeCount
+    return true
   }
   func expire(now: Date = Date()) {
     let cutoff = now.addingTimeInterval(-Self.lifetime)
     vault.expire(before: cutoff)
-    guard items.contains(where: { $0.date <= cutoff }) else { return }
-    items.removeAll { $0.date <= cutoff }
+    guard items.contains(where: { !$0.pinned && $0.date <= cutoff }) else { return }
+    items.removeAll { !$0.pinned && $0.date <= cutoff }
     expanded = false
     selection = 0
   }
@@ -183,18 +234,61 @@ final class History: ObservableObject {
     }
     return true
   }
-  func pin(_ c: Clip) {
-    guard let i = items.firstIndex(where: { $0.id == c.id }) else { return }
-    if !vault.togglePin(c.id) {
-      message = "Pinned items are limited to 20 MB"
-      return
+  func pin(_ c: Clip) { setPin(c, c.pinned ? .none : .temporary) }
+  func setPin(_ c: Clip, _ kind: PinKind) {
+    guard !suspended else { return }
+    var candidate = vault
+    var old: PinKind = .none
+    if c.file != nil {
+      guard kind != .none, var copy = materialize(c) else { return }
+      copy.date = Date()
+      old = items.first { $0.id == copy.id }?.pinKind ?? .none
+      copy.pinKind = kind
+      guard candidate.add(copy), candidate.setPin(copy.id, kind) else {
+        message = "Pins are limited to 20 MiB"
+        return
+      }
+    } else {
+      guard let current = items.first(where: { $0.id == c.id }), current.pinKind != kind else {
+        return
+      }
+      old = current.pinKind
+      guard candidate.setPin(c.id, kind) else {
+        message = "Pins are limited to 20 MiB"
+        return
+      }
     }
-    items[i].pinned.toggle()
+    if old == .permanent || kind == .permanent {
+      guard loaded else {
+        message = "Reopen Ripple to retry loading permanent pins."
+        return
+      }
+      do { try persistence.save(candidate.open()) } catch {
+        message = "Pin unchanged. Check Keychain access and disk space."
+        return
+      }
+    }
+    vault = candidate
+    message = ""
+    items = vault.open()
+    if c.file != nil {
+      message = kind == .permanent ? "Permanent pin saved" : "Temporary pin saved"
+    }
     selection = max(0, min(selection, rows.count - 1))
   }
-  func remove() {
-    guard let c = current, c.file == nil else { return }
-    vault.remove(c.id)
+  func remove(_ selected: Clip? = nil) {
+    guard let c = selected ?? current, c.file == nil,
+      let actual = items.first(where: { $0.id == c.id })
+    else { return }
+    var candidate = vault
+    candidate.remove(c.id)
+    if actual.pinKind == .permanent {
+      do { try persistence.save(candidate.open()) } catch {
+        message = "Permanent pin could not be removed."
+        return
+      }
+    }
+    vault = candidate
     items.removeAll { $0.id == c.id }
     selection = max(0, min(selection, rows.count - 1))
   }
@@ -202,6 +296,7 @@ final class History: ObservableObject {
   @discardableResult
   func capture(_ pb: NSPasteboard = .general, manual: Bool = false, formatted: Bool = false) -> Bool
   {
+    checkPrivacy(board: pb)
     guard !paused, !suspended, manual || automatic else { return false }
     let n = pb.changeCount
     guard manual || n != count else { return false }
@@ -228,7 +323,9 @@ final class History: ObservableObject {
     let origin = app?.localizedName ?? "Clipboard"
     let text = entry.string(forType: .string)
     if entry.types.contains(.string) && text == nil { return false }
-    if let text, Privacy.sensitive(text) { return false }
+    if let text, text.isEmpty || text.utf8.count > 65536 || (filtering && Privacy.sensitive(text)) {
+      return false
+    }
     if let type = entry.availableType(from: [.png, .tiff]) {
       guard manual, let data = entry.data(forType: type), data.count <= limit / 2,
         let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -247,7 +344,7 @@ final class History: ObservableObject {
       if manual && formatted, let format = entry.availableType(from: [.rtf, .html]) {
         guard let bytes = entry.data(forType: format),
           bytes.count <= 65536, let raw = String(data: bytes, encoding: .utf8),
-          !Privacy.sensitive(raw)
+          !filtering || !Privacy.sensitive(raw)
         else { return false }
         clip.richType = format
         clip.rich = bytes
@@ -256,22 +353,22 @@ final class History: ObservableObject {
       return insert(clip)
     }
   }
-  func write(_ c: Clip, plain: Bool = false, to pb: NSPasteboard = .general) -> Bool {
-    guard !suspended else { return false }
+  private func materialize(_ c: Clip) -> Clip? {
     var value = c
     if let url = c.file {
-      guard let data = try? Data(contentsOf: url),
+      guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+        let data = try? Data(contentsOf: url),
         let source = CGImageSourceCreateWithData(data as CFData, nil),
         let format = CGImageSourceGetType(source)
       else {
         message = "Can't read screenshot"
-        return false
+        return nil
       }
       value.type = .init(format as String)
       value.data = data
       if value.type != .png && value.type != .tiff {
         guard let image = NSImage(data: data), let tiff = image.tiffRepresentation else {
-          return false
+          return nil
         }
         value.type = .tiff
         value.data = tiff
@@ -279,6 +376,11 @@ final class History: ObservableObject {
       value.file = nil
       value.id = "img" + Clip.digest(value.data!)
     }
+    return value
+  }
+  func write(_ c: Clip, plain: Bool = false, to pb: NSPasteboard = .general) -> Bool {
+    guard !suspended else { return false }
+    guard let value = materialize(c) else { return false }
     pb.clearContents()
     let ok =
       value.data.map { pb.setData($0, forType: value.type) }
@@ -329,7 +431,7 @@ final class History: ObservableObject {
           self.message = "No readable text found"
           return
         }
-        guard !Privacy.sensitive(result) else {
+        guard !self.filtering || !Privacy.sensitive(result) else {
           self.message = "Potentially sensitive text skipped"
           return
         }

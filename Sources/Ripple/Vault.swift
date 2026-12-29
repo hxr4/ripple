@@ -2,10 +2,10 @@ import AppKit
 import CryptoKit
 import ImageIO
 
-/// The only long-lived clip store. No file, keychain item or persistent key.
+/// In-memory history. Only PermanentPins handles persistence.
 /// Plaintext is materialized for the open picker, then its model is released.
 struct SessionVault {
-  private struct Payload: Codable {
+  struct Payload: Codable {
     let title: String
     let origin: String
     let data: Data?
@@ -13,13 +13,29 @@ struct SessionVault {
     let rich: Data?
     let richType: String
     let id: String
+    init(_ clip: Clip) {
+      title = clip.title
+      origin = clip.origin
+      data = clip.data
+      type = clip.type.rawValue
+      rich = clip.rich
+      richType = clip.richType.rawValue
+      id = clip.id
+    }
+    func clip(date: Date, pin: PinKind) -> Clip {
+      let preview = data.flatMap { thumbnail(CGImageSourceCreateWithData($0 as CFData, nil)) }
+      return Clip(
+        id: id, title: title, origin: origin, date: date, data: data, type: .init(type),
+        preview: preview, pinKind: pin, rich: rich, richType: .init(richType))
+    }
   }
   private struct Entry {
     let index: Data
     let box: AES.GCM.SealedBox
     let size: Int
     let date: Date
-    var pinned: Bool
+    var pin: PinKind
+    var pinned: Bool { pin != .none }
   }
   private var entries: [Entry] = []
   private let encryptionKey = SymmetricKey(size: .bits256)
@@ -32,22 +48,27 @@ struct SessionVault {
   }
 
   mutating func add(_ clip: Clip) -> Bool {
-    let payload = Payload(
-      title: clip.title, origin: clip.origin, data: clip.data, type: clip.type.rawValue,
-      rich: clip.rich, richType: clip.richType.rawValue, id: clip.id)
+    let tag = index(clip.id)
+    let existing = entries.first { $0.index == tag }?.pin ?? .none
+    if existing == .permanent {
+      promote(clip.id)
+      return true
+    }
+    let payload = Payload(clip)
     let encoder = PropertyListEncoder()
     encoder.outputFormat = .binary
-    let tag = index(clip.id)
     guard let data = try? encoder.encode(payload),
       let box = try? AES.GCM.seal(data, using: encryptionKey, authenticating: tag)
     else { return false }
-    let pinned = entries.first { $0.index == tag }?.pinned ?? false
+    let kind = clip.pinned ? clip.pinKind : existing
     var list = entries.filter { $0.index != tag }
-    if pinned && list.filter(\.pinned).reduce(0, { $0 + $1.size }) + clip.size > Self.limit / 2 {
+    if kind != .none
+      && list.filter(\.pinned).reduce(0, { $0 + $1.size }) + clip.size > Self.limit / 2
+    {
       return false
     }
     list.insert(
-      Entry(index: tag, box: box, size: clip.size, date: clip.date, pinned: pinned), at: 0)
+      Entry(index: tag, box: box, size: clip.size, date: clip.date, pin: kind), at: 0)
     var bytes = list.reduce(0) { $0 + $1.size }
     while list.count > 80 || bytes > Self.limit {
       guard let i = list.lastIndex(where: { !$0.pinned }), i != 0 else { return false }
@@ -64,25 +85,19 @@ struct SessionVault {
             entry.box, using: encryptionKey, authenticating: entry.index),
           let value = try? PropertyListDecoder().decode(Payload.self, from: bytes)
         else { return nil }
-        let preview = value.data.flatMap {
-          thumbnail(CGImageSourceCreateWithData($0 as CFData, nil))
-        }
-        return Clip(
-          id: value.id, title: value.title, origin: value.origin, date: entry.date,
-          data: value.data, type: .init(value.type), preview: preview, pinned: entry.pinned,
-          rich: value.rich, richType: .init(value.richType))
+        return value.clip(date: entry.date, pin: entry.pin)
       }
     }
   }
-  mutating func togglePin(_ id: String) -> Bool {
+  mutating func setPin(_ id: String, _ pin: PinKind) -> Bool {
     let tag = index(id)
     guard let i = entries.firstIndex(where: { $0.index == tag }) else { return false }
-    if !entries[i].pinned
+    if pin != .none && !entries[i].pinned
       && entries.filter(\.pinned).reduce(0, { $0 + $1.size }) + entries[i].size > Self.limit / 2
     {
       return false
     }
-    entries[i].pinned.toggle()
+    entries[i].pin = pin
     return true
   }
   mutating func remove(_ id: String) {
@@ -96,5 +111,6 @@ struct SessionVault {
       entries.insert(e, at: 0)
     }
   }
-  mutating func expire(before date: Date) { entries.removeAll { $0.date <= date } }
+  mutating func discardUnpinned() { entries.removeAll { !$0.pinned } }
+  mutating func expire(before date: Date) { entries.removeAll { !$0.pinned && $0.date <= date } }
 }

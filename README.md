@@ -8,9 +8,9 @@ Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
 [Download](https://github.com/hxr4/ripple/releases/latest) · [About](docs/about.md) · [Keyboard shortcuts](docs/guide.md) · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Security review](docs/privacy-review.md)
 
-<img src="docs/assets/picker.png" width="636" alt="Ripple showing six sample clipboard items, with a Git command selected and filters for code, images, screenshots and pinned items">
+<img src="docs/assets/picker.png" width="636" alt="Ripple showing Privacy on, one temporary pin and one permanent pin">
 
-<sub>Illustrative 3.0 layout with sample history. Version 3.1 adds a capture mode indicator. On macOS 26 and later, Ripple uses Liquid Glass.</sub>
+<sub>Ripple 3.3 with sample clips and a solid preview background. On macOS 26 and later, Ripple uses Liquid Glass.</sub>
 
 </div>
 
@@ -18,9 +18,11 @@ Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
 Copy a terminal command with **⌘C**. Keep working. When you need the command again, press **⌥V**, type `git`, and hit **Return**. With Accessibility enabled, Ripple pastes it into the app you were using. **⌘V still works as usual.**
 
-**New in 3.2** — Filtered automatic text history is on by default. If Ripple skips a likely secret, your current copy stays on the system clipboard and **⌘V** still pastes it. No extra save step is needed for ordinary text.
+**New in 3.3** — Right-click any clip and choose **Temporary Pin** to keep it until Ripple quits, or **Permanent Pin** to keep it across restarts. Temporary pins survive sleep. Permanent pins use an encrypted local file with a separate key in macOS Keychain. Right-click again to change the pin type or unpin.
 
-To work without background collection, uncheck **Automatically Save Filtered Text** in the menu bar. Your capture setting and pause choice survive sleep and restart. History and pins do not. Images still require **⌘S** inside the picker.
+**Privacy Mode** starts on. Turn the shield off to let likely secrets into history for up to **15 minutes**. Sleep, session deactivation or a relaunch turns it back on sooner. Explicitly concealed copies and known password-manager sources stay excluded. Restoring privacy only affects future copies. Remove earlier sensitive clips yourself.
+
+Automatic text capture is on by default. Uncheck **Automatically Save Text** in the menu bar for manual mode. Capture and pause preferences persist. ⌘V always uses the system clipboard. Use ⌘S inside Ripple for clipboard images.
 
 If you only need the last thing you copied, ordinary paste is already the fastest option. macOS also has [clipboard history in Spotlight](https://support.apple.com/en-euro/guide/mac-help/mchl40d5b86b/27/mac/27). Apple’s documented flow opens Spotlight with ⌘Space, switches to the clipboard with ⌘4, copies the selected result with ⌘C, and uses ⌘V at the destination. Ripple earns its spot in the menu bar when you do this often.
 
@@ -31,7 +33,7 @@ If you only need the last thing you copied, ordinary paste is already the fastes
 | Quote a web page without its styling | Use **⇧Return** for plain text. Save trusted formatting with **⇧⌘S** first. Regular Return preserves it. |
 | Send a screenshot you saved but never copied | Tab to **Screenshots** and choose a recent capture directly from your screenshot folder. |
 | Get an error message out of an image | Select the image and press **⇧⌘C**. Apple Vision copies recognized text locally. Check the result before running a command. |
-| Keep a few items handy during a task | Pin them with **⌘P**. Pins expire like other clips after one hour or earlier on sleep, session deactivation or quit. |
+| Keep a few items handy during a task | **⌘P** toggles a temporary pin or unpins the selection. Right-click for both pin types. |
 
 ## Install
 
@@ -47,12 +49,12 @@ If you only need the last thing you copied, ordinary paste is already the fastes
 | Control | What it does |
 | --- | --- |
 | **Encrypted history** | Apple CryptoKit seals clip content with AES-256-GCM using an in-memory session key. Closing the picker releases the decrypted list. |
-| **Automatic text history** | Screens new plain-text copies locally. No automatic images or rich formatting. Enabling or resuming skips the preceding copy. |
-| **Credential filtering** | Rejects recognized password-manager markers, common API key patterns, private keys, likely passwords, PINs and authorization headers. The entire matching clip is skipped. |
-| **Short retention** | History stays in memory. Items and pins expire after an hour, with periodic cleanup. Sleep, session deactivation and quit clear clips and discard the keys. |
+| **Automatic text history** | Saves eligible text locally. No automatic images or rich formatting. Enabling or resuming skips the preceding copy. |
+| **Credential filtering** | Privacy Mode screens for common API keys, private keys, likely passwords, PINs and authentication headers. Turning it off temporarily allows sensitive text. |
+| **Short retention** | Ordinary clips expire after an hour or earlier on sleep, session deactivation or quit. Temporary pins last until quit. Permanent pins stay on disk until removed. |
 | **Your controls** | **⌘Delete** removes one item. **Clear History** removes all clips and pins. **Pause Clipboard** stops new captures. |
 
-Ripple uses no account, ad tracking, clipboard database or upload service. It holds up to 80 clips in a 40 MiB payload budget. On-demand OCR and screenshot copies do not automatically enter history.
+Ripple uses no account, ad tracking or clipboard upload service. Only permanent pins are deliberately written to disk. It holds up to 80 clips in a 40 MiB payload budget. On-demand OCR and screenshot copies do not automatically enter history.
 
 The system clipboard remains separate. Ripple needs readable content while checking a copy and while the picker is open. Encryption cannot protect against someone controlling the running process or using your unlocked Mac.
 
