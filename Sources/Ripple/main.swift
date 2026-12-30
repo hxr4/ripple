@@ -258,7 +258,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     add("Launch at Login", #selector(login)).state =
       SMAppService.mainApp.status == .enabled ? .on : .off
     menu.addItem(.separator())
+    _ = add("Check for Updates", #selector(checkForUpdates))
     _ = add("Quit Ripple", #selector(quit))
+  }
+  @objc func checkForUpdates() {
+    if !NSWorkspace.shared.open(URL(string: "https://github.com/hxr4/ripple/releases")!) {
+      notice("Could not open the Ripple releases page in your browser.")
+    }
   }
   @objc func privacy() {
     NSWorkspace.shared.open(

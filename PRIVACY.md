@@ -52,6 +52,8 @@ Except for its temporary protected image transfer, Ripple does not clear the sys
 
 The desktop app has no account, analytics, advertising, remote OCR, telemetry or clipboard upload service. Ripple does not send your clipboard history to the maintainer or sell it. The maintainer cannot remotely access or delete your local history. The app does not intentionally log clipboard contents. macOS and other software on your device operate under their own settings and policies.
 
+**Check for Updates** opens the public releases page in your default browser only when selected. The URL includes no clipboard content, device identifier or version. Ripple does not poll for updates.
+
 GitHub hosts the repository, downloads, issues and security reports. Using those services is separate from running Ripple and is subject to [GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Public posts are visible to others. The project maintainer uses information you submit there to respond to requests, fix problems and document changes. GitHub hosts those records until removed under its controls and policies. Copies in forks or notifications may persist. Never send real clipboard contents, credentials or personal screenshots.
 
 ## Choices, requests and changes

@@ -1,5 +1,7 @@
 # Ripple 3.4
 
+Choose **Check for Updates** in the Ripple menu to open [GitHub releases](https://github.com/hxr4/ripple/releases). Downloads and installation are manual.
+
 Open Ripple in Applications. Its overlapping squares appear in the menu bar. Copy text normally, then press ⌥V to find it. Type to search saved clips by content and source app. Search terms can appear in any order. The Code filter recognizes common snippets and shell commands. Screenshots shows up to 24 recent images from your Mac’s screenshot folder.
 
 | Shortcut | Action |
