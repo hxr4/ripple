@@ -2,15 +2,34 @@
 
 # Ripple
 
-**Copy as usual. Find earlier text with ⌥V.**
+**Paste a pin. Keep your clipboard.**
+
+Save `ripple-user@` in permanent slot 1 and copy `stage.example.com`. In a compatible text field, type `ssh `, press **⌃1** and approve Touch ID. Press **⌘V** to paste the server address. You get `ssh ripple-user@stage.example.com` without copying the address twice.
 
 Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
-[Download](https://github.com/hxr4/ripple/releases/latest) · [About](docs/about.md) · [Keyboard shortcuts](docs/guide.md) · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Security review](docs/privacy-review.md) · [Release checks](docs/build-10-audit.md)
+[Download](https://github.com/hxr4/ripple/releases/latest) · [About](docs/about.md) · [Keyboard shortcuts](docs/guide.md) · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Security review](docs/privacy-review.md) · [Changelog](CHANGELOG.md)
+
+</div>
+
+## Install
+
+The download link serves the latest public release. This branch includes changes still in testing. See the [changelog](CHANGELOG.md) for differences.
+
+1. Download the **[latest release](https://github.com/hxr4/ripple/releases/latest)** for Apple silicon. Choose the installer package or unzip the archive and drag Ripple to Applications. Quit an older copy before updating.
+2. Open Ripple from Applications. Look for two overlapping squares in the menu bar. Allow clipboard access when prompted and folder access if you want screenshot browsing.
+3. Choose **Set Up Automatic Paste** in the menu and grant Accessibility to Ripple if you want Return to paste. For ordinary clips without it, Return copies the item and you can paste with ⌘V.
+4. Copy an ordinary note and press **⌥V**. Type to search. Use **↑ ↓** to navigate, **Tab** to change filters, and **Esc** to dismiss.
+
+Choose **Check for Updates** in the menu bar to open GitHub releases in your browser.
+
+**Signing status.** The app is ad hoc signed. The installer is unsigned and neither download is notarized. Gatekeeper may block downloaded builds. You can inspect and build the source below. An update may require granting Accessibility again. See the [setup and troubleshooting guide](docs/guide.md).
+
+<div align="center">
 
 <img src="docs/assets/picker.png" width="636" alt="Ripple showing Privacy on, one temporary pin and one permanent pin">
 
-<sub>Ripple 3.4 with sample clips and a solid preview background. On macOS 26 and later, Ripple uses Liquid Glass.</sub>
+<sub>Ripple with sample clips and a solid preview background. On macOS 26 and later, Ripple uses Liquid Glass.</sub>
 
 </div>
 
@@ -18,19 +37,19 @@ Native clipboard history for Apple silicon Macs · macOS 14+ · Swift
 
 Copy a terminal command with **⌘C**. Keep working. When you need the command again, press **⌥V**, type `git`, and hit **Return**. With Accessibility enabled, Ripple pastes it into the app you were using. **⌘V still works as usual.**
 
-**New in 3.4** — Keep a reusable string in **Permanent Pin 1**. Copy a second piece of text, focus a compatible field, press **⌃1** and authenticate with Touch ID. Ripple inserts the protected text directly. **⌘V** still pastes the second copy. The picker only shows a slot number or a name you choose. Right-click to pin, then use **⌘R** to rename.
+Right-click a clip to pin it. Press **⌘R** to rename it. Locked pins show their slot or the name you choose. Use a non-sensitive name.
 
 Each permanent pin has a separate Secure Enclave key. Changing fingerprints or Macs can make pins unreadable. Keep originals in a password manager. Protected text needs Accessibility and a field that accepts direct insertion. Protected image transfers are off by default. Opting in allows brief use of the local clipboard. The original copy can remain in other histories.
 
-**Build 11 patch** · Choose **Require Touch ID** in the menu bar. **Every paste** remains the default. For repeated work, choose 5, 15, 30 or 60 minutes or **Until lock or quit**. The first successful Touch ID text paste authorizes all permanent text pins for that session. Anyone using the unlocked Mac can paste them until the session ends. **Lock Pins Now** ends it immediately. Images always require fresh authentication.
+Choose **Require Touch ID** in the menu bar. **Every paste** remains the default. For repeated work, choose 5, 15, 30 or 60 minutes or **Until lock or quit**. The first successful Touch ID text paste authorizes all permanent text pins for that session. Anyone using the unlocked Mac can paste them until the session ends. **Lock Pins Now** ends it immediately. Images always require fresh authentication.
 
 **Working with sensitive data?** Use **New Secure Pin** from the menu bar to type a value without copying it. Exact repeats of protected values stay out of history across restarts. **Exclude Apps from History** lets you exclude tools such as Terminal. These controls leave normal ⌘C and ⌘V alone.
 
-**Upgrading from 3.4.0 or earlier?** Choose **Upgrade Permanent Pins** from the menu bar after checking your originals. With existing pins, Ripple waits to collect history until you authorize verification and conversion with Touch ID. Read the [upgrade guide](docs/guide.md) first.
+**Upgrading a pin catalog?** Choose **Upgrade Permanent Pins** from the menu bar after checking your originals. With existing pins, Ripple waits to collect history until you authorize verification and conversion with Touch ID. Read the [upgrade guide](docs/guide.md) first.
 
 [Compare Ripple with Spotlight, Maccy, Paste, Raycast and CopyLocker](docs/comparison.md).
 
-**Privacy Mode** starts on. Right-click the shield or choose **Restore Privacy Mode** in the menu bar. Pick 5, 15 (default), 30 or 60 minutes. The old unlimited setting resets to 15 minutes on upgrade. Lock, sleep, switching users, Screen Shield or quitting still end the exception. Explicitly concealed copies and known password-manager sources stay excluded. Restoring privacy only affects future copies. Remove earlier sensitive clips yourself.
+**Privacy Mode** starts on. Right-click the shield or choose **Restore Privacy Mode** in the menu bar. Pick 5, 15 (default), 30 or 60 minutes. Lock, sleep, switching users, Screen Shield or quitting still end the exception. Explicitly concealed copies and known password-manager sources stay excluded. Restoring privacy only affects future copies. Remove earlier sensitive clips yourself.
 
 Automatic text capture is on by default. If text or a requested formatted representation exceeds 65,536 bytes, Ripple shows **Too large to save (64 KB limit)** and skips the item. The system clipboard is unchanged. Uncheck **Automatically Save Text** in the menu bar for manual mode. Capture and pause preferences persist. ⌘V always uses the system clipboard. Use ⌘S inside Ripple for clipboard images.
 
@@ -47,15 +66,6 @@ If you only need the last thing you copied, ordinary paste is already the fastes
 | Find a named pin | **⌘R** renames without changing the paste. Fuzzy search ranks close matches first. |
 | Transform text | Right-click → **Developer Tools** for JSON, Base64, URL components, trimming and case conversion. |
 | Present your screen | Turn on **Screen Shield** to close the picker, pause collection and block shortcuts. Automatic sharing detection has limits. |
-
-## Install
-
-1. Download the **[latest release](https://github.com/hxr4/ripple/releases/latest)** for Apple silicon. Choose the installer package or unzip the archive and drag Ripple to Applications. Quit an older copy before updating.
-2. Open Ripple from Applications. Look for two overlapping squares in the menu bar. Allow clipboard access when prompted and folder access if you want screenshot browsing.
-3. Choose **Set Up Automatic Paste** in the menu and grant Accessibility to Ripple if you want Return to paste. For ordinary clips without it, Return copies the item and you can paste with ⌘V.
-4. Copy an ordinary note and press **⌥V**. Type to search. Use **↑ ↓** to navigate, **Tab** to change filters, and **Esc** to dismiss.
-
-**Signing status.** The app is ad hoc signed. The installer is unsigned and neither download is notarized. Gatekeeper may block downloaded builds. You can inspect and build the source below. An update may require granting Accessibility again. See the [setup and troubleshooting guide](docs/guide.md).
 
 ## What stays on your Mac
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.4.1 • build 12 • pending hardware testing
+
+- Reworked filtering for developer commands, identifiers, paths, ordinary links and Git hashes. Credential checks precede path and URL exceptions.
+- Added a device-bound comparison key for exact repeat detection. Existing permanent pins require one Touch ID upgrade, including indexed 3.4.0 pins. Verify recovery copies first. Previous builds cannot read the upgraded file.
+- Clarified that lock, system or display sleep, user switching and quit clear unpinned history regardless of retention.
+- Added a picker warning when text or requested formatting exceeds 65,536 bytes.
+- Limited Privacy Mode exceptions to 5, 15, 30 or 60 minutes. A saved “Never” setting migrates to 15 minutes. Touch ID session settings are separate.
+- Added a manual **Check for Updates** link to GitHub releases.
+
 ## 3.4.0 • build 11 patch
 
 - Added configurable Privacy Mode restoration, including a no-timer option.
