@@ -1,0 +1,602 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --accent: #ff6316;
+  --line: 1px solid #353535;
+  color-scheme: dark;
+  scroll-behavior: smooth;
+}
+body {
+  margin: 0;
+  background: #080808;
+  color: #faf8f4;
+  font:
+    500 17px/1.5 "Geist Variable",
+    sans-serif;
+  letter-spacing: -0.023em;
+}
+.wrap {
+  width: min(90%, 1440px);
+  margin: auto;
+}
+header,
+footer,
+nav,
+.brand,
+.actions,
+.primary,
+.links,
+.line {
+  display: flex;
+  align-items: center;
+}
+header,
+footer,
+.line {
+  justify-content: space-between;
+}
+header {
+  padding: 26px 0;
+}
+nav {
+  gap: clamp(20px, 3vw, 52px);
+  font-weight: 600;
+}
+.brand {
+  font-size: 34px;
+  letter-spacing: -0.065em;
+  gap: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+.brand img {
+  filter: brightness(0) invert(1);
+}
+a,
+button {
+  color: inherit;
+  text-decoration: none;
+  transition:
+    color 0.2s,
+    transform 0.2s,
+    background 0.2s;
+}
+a:not(.primary):hover,
+.orange,
+b,
+summary small,
+summary:hover strong {
+  color: var(--accent);
+}
+button,
+summary {
+  cursor: pointer;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 5px;
+}
+.hero {
+  text-align: center;
+  overflow: clip;
+  isolation: isolate;
+  padding: clamp(24px, 2.5vw, 72px) 0 0;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1,
+h2 {
+  font-weight: 820;
+  letter-spacing: -0.049em;
+  line-height: 1.01;
+}
+h1 {
+  font-size: min(8.9vw, 155px);
+}
+b {
+  font-weight: inherit;
+}
+.hero p {
+  font-size: clamp(19px, 2.12vw, 36px);
+  letter-spacing: -0.029em;
+  margin: 17px 0 24px;
+}
+.actions,
+.links {
+  gap: 24px;
+  justify-content: center;
+}
+small,
+code {
+  font:
+    500 0.87em/1.5 "Geist Mono Variable",
+    monospace;
+  letter-spacing: -0.025em;
+}
+.primary {
+  display: inline-flex;
+  gap: 10px;
+  justify-content: center;
+  background: #faf8f4;
+  color: #080808;
+  padding: 14px 26px;
+  border-radius: 100px;
+  font-size: 20px;
+  font-weight: 730;
+  letter-spacing: -0.035em;
+}
+.primary:hover {
+  background: var(--accent);
+  transform: translateY(-2px);
+}
+.stage {
+  position: relative;
+  margin: clamp(34px, 2.65vw, 65px) auto 0;
+  padding-bottom: clamp(65px, 7vw, 145px);
+}
+.rings {
+  position: absolute;
+  z-index: -1;
+  top: 5%;
+  left: 0;
+  width: 100%;
+  height: 98%;
+  mix-blend-mode: screen;
+  mask-image: linear-gradient(transparent, #000 23%, #000 81%, transparent);
+}
+.device {
+  display: block;
+  width: min(50%, 740px);
+  height: auto;
+  margin: auto;
+  filter: drop-shadow(0 22px 24px #000b);
+}
+.split {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  gap: 5%;
+  border-top: var(--line);
+  padding: clamp(55px, 6vw, 115px) 0;
+}
+h2 {
+  font-size: clamp(40px, 4.6vw, 74px);
+}
+.split p,
+dialog p {
+  color: #bcbab8;
+  margin-bottom: 24px;
+  font-size: clamp(18px, 1.55vw, 24px);
+  max-width: 60ch;
+}
+details {
+  border-bottom: var(--line);
+}
+summary {
+  display: grid;
+  grid-template-columns: 34px 27% 1fr 16px;
+  align-items: center;
+  gap: 12px;
+  list-style: none;
+  padding: 24px 0;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary strong {
+  font-size: clamp(19px, 1.55vw, 25px);
+  letter-spacing: -0.04em;
+}
+summary span {
+  color: #cbc7c3;
+}
+summary i:before {
+  content: "+";
+  font: 400 24px monospace;
+}
+details[open] i:before {
+  content: "−";
+  color: var(--accent);
+}
+details p {
+  padding-left: 46px;
+  font-size: 17px !important;
+}
+#demo h2 {
+  margin: 16px 0 26px;
+}
+#demo .note {
+  font-size: 15px;
+  color: #aaa;
+}
+.console,
+dialog {
+  background: #141414;
+  border: 1px solid #363636;
+  padding: clamp(20px, 3vw, 52px);
+  border-radius: 26px;
+  align-self: center;
+  min-width: 0;
+}
+.line {
+  border-bottom: var(--line);
+  padding: 16px 0;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.line code {
+  color: #ddd;
+}
+.output {
+  padding: 38px 0;
+}
+.output small {
+  color: #bbb;
+}
+.output code {
+  display: block;
+  margin-top: 14px;
+  min-height: 2.7em;
+  font-size: clamp(18px, 2.2vw, 34px);
+  overflow-wrap: anywhere;
+}
+.output code:after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 1em;
+  background: var(--accent);
+  vertical-align: middle;
+}
+#next {
+  font-size: 17px;
+}
+.end {
+  text-align: center;
+  padding: 90px 0;
+  border-top: var(--line);
+}
+.end h2 {
+  margin-bottom: 34px;
+}
+footer {
+  border-top: var(--line);
+  padding: 32px 0;
+}
+dialog {
+  max-width: min(92%, 520px);
+  color: inherit;
+}
+dialog::backdrop {
+  background: #000b;
+  backdrop-filter: blur(8px);
+}
+dialog form {
+  float: right;
+  font-size: 30px;
+  line-height: 1;
+}
+dialog h2 {
+  font-size: 42px;
+  margin-bottom: 8px;
+}
+dialog p {
+  font-size: 16px;
+  margin: 24px 0;
+}
+.links {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.links .primary {
+  font-size: 17px;
+}
+@media (max-width: 1000px) {
+  .split {
+    grid-template-columns: 1fr;
+    gap: 30px;
+  }
+  .device {
+    width: 62%;
+  }
+  .rings {
+    width: 116%;
+    left: -8%;
+  }
+}
+@media (max-width: 720px) {
+  header {
+    padding: 22px 0;
+  }
+  .brand {
+    font-size: 24px;
+    gap: 7px;
+  }
+  .brand img {
+    width: 26px;
+    height: 26px;
+  }
+  nav {
+    font-size: 14px;
+    gap: 13px;
+  }
+  .hero {
+    padding-top: 40px;
+  }
+  h1 {
+    font-size: 15vw;
+    line-height: 0.95;
+  }
+  .hero span {
+    display: block;
+  }
+  .hero p {
+    margin: 23px auto;
+    font-size: 19px;
+  }
+  .actions,
+  footer {
+    flex-direction: column;
+    gap: 14px;
+  }
+  small {
+    font-size: 13px;
+  }
+  .primary {
+    font-size: 18px;
+  }
+  .stage {
+    margin-top: 46px;
+  }
+  .device {
+    width: 89%;
+  }
+  .rings {
+    width: 144%;
+    left: -22%;
+    top: 2%;
+  }
+  summary {
+    grid-template-columns: 28px 1fr 18px;
+    gap: 5px;
+  }
+  summary span {
+    grid-column: 2;
+    font-size: 16px;
+  }
+  summary i {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  details p {
+    padding-left: 33px;
+  }
+  dialog {
+    font-size: 14px;
+  }
+}
+@media (max-width: 360px) {
+  nav {
+    gap: 9px;
+    font-size: 12px;
+  }
+  .brand {
+    font-size: 21px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
+  * {
+    transition: none !important;
+  }
+}
+
+/* Two slices of the same retina screenshot meet in the transparent gap. */
+.device {
+  position: relative;
+  transform-origin: 50% 8%;
+}
+.device img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.search-bar {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 83.4% 0);
+}
+.picker {
+  clip-path: inset(16.6% 0 0);
+  transform-origin: 50% 17%;
+}
+h1 span,
+h1 b {
+  display: inline-block;
+}
+h1 b {
+  transform-origin: 50% 86%;
+}
+.console {
+  position: relative;
+}
+.print {
+  position: absolute;
+  right: 8%;
+  bottom: clamp(20px, 3vw, 52px);
+  height: 46px;
+  color: var(--accent);
+  opacity: 0;
+}
+.console[data-step="1"] .print {
+  opacity: 1;
+}
+.console[data-step="1"] .line:nth-of-type(2) code,
+.console[data-step="2"] .line:first-of-type code {
+  color: var(--accent);
+}
+@media (max-width: 440px) {
+  .print {
+    height: 32px;
+    right: 18px;
+  }
+  #next {
+    font-size: 15px;
+    padding: 13px 16px;
+  }
+}
+@media (max-width: 350px) {
+  .print {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .primary {
+    transition:
+      background 0.28s,
+      transform 0.44s cubic-bezier(0.18, 1.6, 0.38, 1),
+      box-shadow 0.36s;
+  }
+  .primary:hover {
+    box-shadow: 0 5px 34px #ff580035;
+    transform: translateY(-3px) scale(1.025);
+  }
+  .primary:active {
+    transform: scale(0.96);
+    transition-duration: 0.09s;
+  }
+  .brand img {
+    transition: transform 0.45s cubic-bezier(0.2, 1.65, 0.42, 1);
+  }
+  .brand:hover img {
+    transform: rotate(-12deg) scale(1.12);
+  }
+  summary {
+    position: relative;
+  }
+  summary:after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 1px;
+    background: linear-gradient(90deg, var(--accent), #ff601638);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  details[open] summary:after,
+  summary:hover:after {
+    transform: scaleX(1);
+  }
+  summary strong,
+  summary i,
+  .line code {
+    transition:
+      color 0.24s,
+      transform 0.4s cubic-bezier(0.2, 1, 0.32, 1);
+  }
+  summary:hover strong {
+    transform: translateX(4px);
+  }
+  details[open] i {
+    transform: rotate(180deg);
+  }
+  details[open] p {
+    animation: lift 0.38s ease-out both;
+  }
+  @supports (interpolate-size: allow-keywords) {
+    details {
+      interpolate-size: allow-keywords;
+    }
+    details::details-content {
+      height: 0;
+      overflow: clip;
+      transition:
+        height 0.36s cubic-bezier(0.2, 0.8, 0.2, 1),
+        content-visibility 0.36s allow-discrete;
+    }
+    details[open]::details-content {
+      height: auto;
+    }
+  }
+  .console[data-step="1"] path {
+    stroke-dasharray: 1;
+    animation: scan 0.64s ease-out both;
+  }
+  .console[data-step="1"] path:nth-child(even) {
+    animation-delay: 0.09s;
+  }
+  .output code:after {
+    animation: blink 1s steps(2) 4;
+  }
+  dialog[open] {
+    animation: pop 0.38s cubic-bezier(0.18, 1.25, 0.34, 1);
+  }
+  dialog[open]::backdrop {
+    animation: veil 0.24s ease-out;
+  }
+  @keyframes veil {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(20px) scale(0.91);
+    }
+  }
+  @keyframes scan {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  @keyframes lift {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+}
+
+.rings {
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  transform: scale(1.04);
+}
+
+.surface,
+.rings canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.rings canvas {
+  animation: water-in 0.7s ease both;
+}
+@keyframes water-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

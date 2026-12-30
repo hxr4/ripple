@@ -1,0 +1,280 @@
+---
+import "@fontsource-variable/geist/index.css";
+import "@fontsource-variable/geist-mono/index.css";
+import "../style.css";
+import { Image } from "astro:assets";
+import rings from "../rings.png";
+const repo = "https://github.com/hxr4/ripple";
+const docs = repo + "/blob/main/";
+const release = repo + "/releases/download/v3.4.0/Ripple-3.4-arm64";
+const features = [
+  [
+    "Touch ID pins",
+    "Paste a snippet without replacing your last copy.",
+    "Choose New Secure Pin to type text directly into a protected slot. Use Control + 1 through 9 to insert it in compatible fields. Permanent pins use device-bound keys and survive restarts. Temporary pins last until Ripple quits.",
+  ],
+  [
+    "Screenshot text",
+    "Copy an error message straight from an image.",
+    "Browse recent screenshots without copying them first. Select an image and press Shift + Command + C to extract its text on your Mac with Apple Vision.",
+  ],
+  [
+    "Private history",
+    "Keep selected apps and likely secrets out of history.",
+    "Automatic filtering skips recognized sensitive text and concealed clipboard items. Filters can miss secrets. Exclude specific apps, set a retention period or pause capture entirely. Your usual copy and paste shortcuts keep working.",
+  ],
+  [
+    "Developer tools",
+    "Format JSON, decode Base64 and clean up URLs.",
+    "Find a snippet by source app or fuzzy search. Right-click ordinary text to convert case, trim whitespace, encode or decode URL components and more. Ripple copies the result and leaves the saved original intact.",
+  ],
+  [
+    "Screen Shield",
+    "Pause collection before sharing your screen.",
+    "Turn on Screen Shield in the menu bar to close the picker, disable Ripple shortcuts and pause capture. It cannot hide content already pasted into another app or block every screen recording.",
+  ],
+  [
+    "Local storage",
+    "Use Ripple offline, without an account or tracking.",
+    "History is encrypted in memory and clears when Ripple quits. Permanent pins stay on this Mac. Keep a recovery copy elsewhere because changing Macs or fingerprints can make them inaccessible.",
+  ],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ripple — Private clipboard history for Mac</title>
+    <meta
+      name="description"
+      content="Search clipboard history, extract text from screenshots and paste protected snippets with Touch ID. Free and open source for Apple silicon Macs."
+    />
+    <link rel="icon" href="/icon.svg" />
+  </head>
+  <body id="top">
+    <header class="wrap">
+      <a class="brand" href="#top">
+        <img src="/icon.svg" width="36" height="36" alt="" />
+        Ripple
+      </a>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#privacy">Privacy</a>
+        <a href={repo}>GitHub ↗</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <h1>
+          <span>Not just</span>{" "}
+          <span>
+            a clipboard<b>.</b>
+          </span>
+        </h1>
+        <p>
+          Search your history with ⌥V. <span>Keep ⌘V for your last copy.</span>
+        </p>
+        <div class="actions">
+          <button class="download primary">
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path d="M17.1 1c.1 2.5-2 5-4.6 5 .0-2.5 2-4.7 4.6-5ZM21 17.3c-.6 1.8-2.5 5.7-4.7 5.7-1.4 0-2.1-.9-3.9-.9s-2.7.9-4 .9C5.7 23 2 16.7 2 12.2 2 8.7 4.3 6 7.6 6c1.7 0 3.2 1 4.4 1 1 0 2.9-1.1 4.8-1.1 1.8 0 3.5.8 4.5 2.2-4.1 2.5-3.8 7.2-.3 9.2Z" />
+            </svg>
+            Download for Mac
+          </button>
+          <small>Free · Apple silicon · macOS 14+</small>
+        </div>
+        <div class="stage">
+          <div class="rings" aria-hidden="true">
+            <Image
+              decoding="sync"
+              fetchpriority="high"
+              src={rings}
+              alt=""
+              class="surface"
+              format="webp"
+              quality={90}
+              loading="eager"
+            />
+          </div>
+          <div class="device">
+            <img
+              class="search-bar"
+              aria-hidden="true"
+              src="/picker.png"
+              alt=""
+            />
+            <img
+              class="picker"
+              src="/picker.png"
+              width="1272"
+              height="880"
+              alt="Ripple history with code, links, a note and a locked Staging server pin selected for Touch ID paste"
+              fetchpriority="high"
+            />
+          </div>
+        </div>
+      </section>
+      <section class="wrap split" id="features">
+        <h2>
+          Why Ripple<b>?</b>
+        </h2>
+        <div>
+          {features.map(([title, benefit, info], i) => (
+            <details>
+              <summary>
+                <small>0{i + 1}</small>
+                <strong>{title}</strong>
+                <span>{benefit}</span>
+                <i aria-hidden="true"></i>
+              </summary>
+              <p>{info}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+      <section class="wrap split" id="demo">
+        <div>
+          <small class="orange">INTERACTIVE DEMO</small>
+          <h2>
+            One pin<b>.</b>
+            <br />
+            Two pastes<b>.</b>
+          </h2>
+          <p>
+            You copied a server address. Insert your pinned login prefix, then
+            paste the address. Your clipboard still has it.
+          </p>
+          <p class="note">
+            Sample data only. This demo never reads your clipboard or requests
+            Touch ID.
+          </p>
+        </div>
+        <div class="console" data-step="0">
+          <svg
+            class="print"
+            viewBox="0 0 48 48"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-width="2.6"
+          >
+            <path
+              pathLength="1"
+              d="M7 14C16 1 35 3 41 15M4 26C6 6 33 4 37 24Q38 32 42 33"
+            />
+            <path
+              pathLength="1"
+              d="M5 35C12 29 5 18 20 15C31 13 33 22 33 27Q34 35 39 38"
+            />
+            <path
+              pathLength="1"
+              d="M10 39C19 33 12 22 21 20Q28 19 28 27Q29 38 34 41"
+            />
+            <path pathLength="1" d="M15 42Q23 36 22 25M21 44L24 39L27 44" />
+          </svg>
+          <div class="line">
+            Clipboard <code>stage.example.com</code>
+          </div>
+          <div class="line">
+            Permanent pin 1 <code>ripple-user@</code>
+          </div>
+          <div class="output" aria-live="polite">
+            <small id="hint">Insert the protected login prefix.</small>
+            <code id="sample">
+              ssh <span></span>
+            </code>
+          </div>
+          <button id="next" class="primary">
+            ⌃1　Use pinned text
+          </button>
+        </div>
+      </section>
+      <section class="wrap split" id="privacy">
+        <h2>
+          What stays
+          <br />
+          on your Mac<b>?</b>
+        </h2>
+        <div>
+          <p>
+            Ripple keeps session history in memory. Permanent pins are encrypted
+            on disk. No cloud sync, accounts or analytics.
+          </p>
+          <p>
+            Automatic paste requires Accessibility access. Use a password
+            manager for credentials. Ripple can’t verify the site you’re pasting
+            into.
+          </p>
+          <a href={docs + "PRIVACY.md"}>Read the privacy policy ↗</a>
+        </div>
+      </section>
+      <section class="wrap split">
+        <h2>
+          Worth switching<b>?</b>
+        </h2>
+        <div>
+          <p>
+            Already happy searching recent copies in Spotlight? You may have
+            everything you need.
+          </p>
+          <p>
+            Choose Ripple if you regularly reuse protected text, pull words from
+            screenshots or want to exclude specific apps from history.
+          </p>
+          <a href={docs + "docs/comparison.md"}>
+            Compare Spotlight, Raycast, Paste and more ↗
+          </a>
+        </div>
+      </section>
+      <section class="end wrap">
+        <h2>
+          Keep your last copy<b>.</b>
+        </h2>
+        <button class="primary download">Download for Mac ↓</button>
+      </section>
+    </main>
+    <footer class="wrap">
+      <small>Ripple 3.4 · MIT License</small>
+      <nav>
+        <a href={docs + "docs/guide.md"}>Guide ↗</a>
+        <a href={docs + "SECURITY.md"}>Security ↗</a>
+        <a href={repo}>GitHub ↗</a>
+      </nav>
+    </footer>
+    <dialog aria-labelledby="dialog-title">
+      <form method="dialog">
+        <button aria-label="Close">×</button>
+      </form>
+      <h2 id="dialog-title">
+        Get Ripple<b>.</b>
+      </h2>
+      <small>v3.4.0 · Apple silicon · macOS 14+</small>
+      <p>
+        Ripple is ad hoc signed. The installer is unsigned and neither download
+        is notarized by Apple. macOS may block installation.
+      </p>
+      <div class="links">
+        <a class="primary" href={release + ".pkg"}>
+          Installer (.pkg) ↓
+        </a>
+        <a href={release + ".zip"}>ZIP archive ↓</a>
+      </div>
+      <p>
+        Open Ripple and grant Accessibility for automatic paste. Press ⌥V to
+        open history.
+      </p>
+      <a href={repo + "/releases/tag/v3.4.0"}>Checksums &amp; source ↗</a> ·{" "}
+      <a href={docs + "docs/guide.md"}>Setup guide ↗</a>
+    </dialog>
+    <script src="../app.ts"></script>
+  </body>
+</html>
