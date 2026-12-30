@@ -319,7 +319,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     if h.capture(manual: true, formatted: formatted) {
       h.query = ""
       h.switchTo(.history)
-    } else {
+    } else if h.message != History.tooLarge {
       h.message = "Skipped sensitive, unsupported or unavailable clipboard content"
     }
   }

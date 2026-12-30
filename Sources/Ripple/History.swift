@@ -80,6 +80,8 @@ final class History: ObservableObject {
   @Published var query = "" { didSet { cachedRows = nil } }
   @Published var selection = 0
   @Published var message = ""
+  static let tooLarge = "Too large to save (64 KB limit)"
+  private var oversizedChange: Int?
   @Published var expanded = false
   @Published var recognizing = false
   @Published var closing = false
@@ -316,6 +318,7 @@ final class History: ObservableObject {
   }
   func suspend(_ reason: String, board: NSPasteboard = .general) {
     lockPins()
+    oversizedChange = nil
     suspensions.insert(reason)
     endViewing()
     setPrivacy(true, board: board)
@@ -371,6 +374,7 @@ final class History: ObservableObject {
     unavailable = false
     legacy = false
     pinsChanged?()
+    oversizedChange = nil
     vault = SessionVault()
     releaseShots()
     items.removeAll()
@@ -579,7 +583,12 @@ final class History: ObservableObject {
     if !loaded && !legacy && !unavailable { restorePins() }
     guard canCollect, !shielded, !paused, !suspended, manual || automatic else { return false }
     let n = pb.changeCount
-    guard manual || n != count else { return false }
+    guard manual || n != count else {
+      if oversizedChange == n && message.isEmpty && !viewing { message = Self.tooLarge }
+      return false
+    }
+    oversizedChange = nil
+    if message == Self.tooLarge { message = "" }
     count = n
     // A permission sheet or a lazy pasteboard provider may re-enter the main loop.
     let captureGeneration = generation
@@ -603,7 +612,15 @@ final class History: ObservableObject {
     let origin = app?.localizedName ?? "Clipboard"
     let text = entry.string(forType: .string)
     if entry.types.contains(.string) && text == nil { return false }
-    if let text, text.isEmpty || text.utf8.count > 65536 || (filtering && Privacy.sensitive(text)) {
+    func rejectOversize() -> Bool {
+      if stillAllowed() {
+        oversizedChange = n
+        message = Self.tooLarge
+      }
+      return false
+    }
+    if let text, text.utf8.count > 65536 { return rejectOversize() }
+    if let text, text.isEmpty || (filtering && Privacy.sensitive(text)) {
       return false
     }
     if let type = entry.availableType(from: [.png, .tiff]) {
@@ -622,8 +639,9 @@ final class History: ObservableObject {
       guard let text else { return false }
       var clip = Clip(id: Clip.digest(Data(text.utf8)), title: text, origin: origin)
       if manual && formatted, let format = entry.availableType(from: [.rtf, .html]) {
-        guard let bytes = entry.data(forType: format),
-          bytes.count <= 65536, let raw = String(data: bytes, encoding: .utf8),
+        guard let bytes = entry.data(forType: format) else { return false }
+        guard bytes.count <= 65536 else { return rejectOversize() }
+        guard let raw = String(data: bytes, encoding: .utf8),
           !filtering || !Privacy.sensitive(raw)
         else { return false }
         clip.richType = format

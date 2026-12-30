@@ -32,7 +32,7 @@ Each permanent pin has a separate Secure Enclave key. Changing fingerprints or M
 
 **Privacy Mode** starts on. Right-click the shield or choose **Restore Privacy Mode** in the menu bar. Pick 5, 15 (default), 30 or 60 minutes, or Never. Never skips the timer only. Lock, sleep, switching users, Screen Shield or quitting still end the exception. Explicitly concealed copies and known password-manager sources stay excluded. Restoring privacy only affects future copies. Remove earlier sensitive clips yourself.
 
-Automatic text capture is on by default. Uncheck **Automatically Save Text** in the menu bar for manual mode. Capture and pause preferences persist. ⌘V always uses the system clipboard. Use ⌘S inside Ripple for clipboard images.
+Automatic text capture is on by default. If text or a requested formatted representation exceeds 65,536 bytes, Ripple shows **Too large to save (64 KB limit)** and skips the item. The system clipboard is unchanged. Uncheck **Automatically Save Text** in the menu bar for manual mode. Capture and pause preferences persist. ⌘V always uses the system clipboard. Use ⌘S inside Ripple for clipboard images.
 
 If you only need the last thing you copied, ordinary paste is already the fastest option. macOS also has [clipboard history in Spotlight](https://support.apple.com/en-euro/guide/mac-help/mchl40d5b86b/27/mac/27). Apple’s documented flow opens Spotlight with ⌘Space, switches to the clipboard with ⌘4, copies the selected result with ⌘C, and uses ⌘V at the destination. Ripple earns its spot in the menu bar when you do this often.
 
