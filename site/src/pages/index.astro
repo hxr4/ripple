@@ -9,16 +9,6 @@ const docs = repo + "/blob/main/";
 const release = repo + "/releases/download/v3.4.0/Ripple-3.4-arm64";
 const features = [
   [
-    "Touch ID pins",
-    "Paste a snippet without replacing your last copy.",
-    "Choose New Secure Pin to type text directly into a protected slot. Use Control + 1 through 9 to insert it in compatible fields. Permanent pins use device-bound keys and survive restarts. Temporary pins last until Ripple quits.",
-  ],
-  [
-    "Screenshot text",
-    "Copy an error message straight from an image.",
-    "Browse recent screenshots without copying them first. Select an image and press Shift + Command + C to extract its text on your Mac with Apple Vision.",
-  ],
-  [
     "Private history",
     "Keep selected apps and likely secrets out of history.",
     "Automatic filtering skips recognized sensitive text and concealed clipboard items. Filters can miss secrets. Exclude specific apps, set a retention period or pause capture entirely. Your usual copy and paste shortcuts keep working.",
@@ -59,7 +49,10 @@ const features = [
         <img src="/icon.svg" width="36" height="36" alt="" />
         Ripple
       </a>
-      <nav>
+      <nav aria-label="Main">
+        <a class="demo-link" href="#demo">
+          Demo
+        </a>
         <a href="#features">Features</a>
         <a href="#privacy">Privacy</a>
         <a href={repo}>GitHub ↗</a>
@@ -68,16 +61,14 @@ const features = [
     <main>
       <section class="hero">
         <h1>
-          <span>Not just</span>{" "}
-          <span>
-            a clipboard<b>.</b>
-          </span>
+          <span>Paste a pin.</span> <span>Keep your clipboard.</span>
         </h1>
         <p>
-          Search your history with ⌥V. <span>Keep ⌘V for your last copy.</span>
+          Insert saved text with Touch ID. Press ⌘V to paste what you copied
+          last.
         </p>
         <div class="actions">
-          <button class="download primary">
+          <button class="download primary" aria-describedby="notice">
             <svg
               viewBox="0 0 24 24"
               width="22"
@@ -89,7 +80,14 @@ const features = [
             </svg>
             Download for Mac
           </button>
+          <button class="copy primary" aria-describedby="notice">
+            Copy link for your Mac
+          </button>
           <small>Free · Apple silicon · macOS 14+</small>
+        </div>
+        <div role="status" id="copy-status"></div>
+        <div id="notice">
+          Ripple isn’t notarized by Apple. macOS may block installation.
         </div>
         <div class="stage">
           <div class="rings" aria-hidden="true">
@@ -104,57 +102,45 @@ const features = [
               loading="eager"
             />
           </div>
-          <div class="device">
-            <img
-              class="search-bar"
-              aria-hidden="true"
-              src="/picker.png"
-              alt=""
-            />
-            <img
-              class="picker"
-              src="/picker.png"
-              width="1272"
-              height="880"
-              alt="Ripple history with code, links, a note and a locked Staging server pin selected for Touch ID paste"
-              fetchpriority="high"
-            />
+
+          <div
+            class="device"
+            role="img"
+            aria-label="Ripple picker showing a link, a reminder and the locked Staging server pin with Touch ID."
+          >
+            <div class="search-bar">
+              <img
+                src="/picker.png"
+                alt=""
+                width="1272"
+                height="880"
+                fetchpriority="high"
+              />
+            </div>
+            <div class="picker">
+              <img src="/picker.png" alt="" width="1272" height="880" />
+            </div>
           </div>
-        </div>
-      </section>
-      <section class="wrap split" id="features">
-        <h2>
-          Why Ripple<b>?</b>
-        </h2>
-        <div>
-          {features.map(([title, benefit, info], i) => (
-            <details>
-              <summary>
-                <small>0{i + 1}</small>
-                <strong>{title}</strong>
-                <span>{benefit}</span>
-                <i aria-hidden="true"></i>
-              </summary>
-              <p>{info}</p>
-            </details>
-          ))}
         </div>
       </section>
       <section class="wrap split" id="demo">
         <div>
-          <small class="orange">INTERACTIVE DEMO</small>
           <h2>
-            One pin<b>.</b>
+            One pin.
             <br />
-            Two pastes<b>.</b>
+            Two pastes.
           </h2>
-          <p>
-            You copied a server address. Insert your pinned login prefix, then
-            paste the address. Your clipboard still has it.
-          </p>
+          <ol class="steps">
+            <li>
+              <kbd>⌃1</kbd> Insert the pinned login with Touch ID.
+            </li>
+            <li>
+              <kbd>⌘V</kbd> Paste the server address you copied.
+            </li>
+          </ol>
           <p class="note">
-            Sample data only. This demo never reads your clipboard or requests
-            Touch ID.
+            Try the simulation. It uses sample text, without accessing Touch ID
+            or your clipboard.
           </p>
         </div>
         <div class="console" data-step="0">
@@ -188,63 +174,77 @@ const features = [
             Permanent pin 1 <code>ripple-user@</code>
           </div>
           <div class="output" aria-live="polite">
-            <small id="hint">Insert the protected login prefix.</small>
+            <small id="hint">
+              Start with the server address on your clipboard.
+            </small>
             <code id="sample">
               ssh <span></span>
             </code>
           </div>
           <button id="next" class="primary">
-            ⌃1　Use pinned text
+            ⌃1　Insert pin with Touch ID
           </button>
         </div>
       </section>
+
+      <section class="wrap" id="features" aria-label="Features">
+        <div class="highlights">
+          <article>
+            <h2>Touch ID pins</h2>
+            <p>
+              Save text in one of nine permanent slots. Use <kbd>⌃1</kbd> to{" "}
+              <kbd>⌃9</kbd> to insert it in compatible fields without changing
+              your clipboard.
+            </p>
+          </article>
+          <article>
+            <h2>Screenshot text</h2>
+            <p>
+              Select a recent screenshot and press <kbd>⇧⌘C</kbd> to copy the
+              text inside it. Apple Vision reads the image on your Mac.
+            </p>
+          </article>
+        </div>
+        {features.map(([title, benefit, info]) => (
+          <details>
+            <summary>
+              <strong>{title}</strong>
+              <span>{benefit}</span>
+              <i aria-hidden="true"></i>
+            </summary>
+            <p>{info}</p>
+          </details>
+        ))}
+      </section>
       <section class="wrap split" id="privacy">
-        <h2>
-          What stays
-          <br />
-          on your Mac<b>?</b>
-        </h2>
+        <div>
+          <h2>Is Ripple for you?</h2>
+          <a href={docs + "docs/comparison.md"}>Compare clipboard apps ↗</a>
+        </div>
         <div>
           <p>
-            Ripple keeps session history in memory. Permanent pins are encrypted
-            on disk. No cloud sync, accounts or analytics.
+            <strong>Everyday use.</strong> Spotlight may cover basic history.
+            Ripple adds protected shortcuts and app exclusions.
           </p>
           <p>
-            Automatic paste requires Accessibility access. Use a password
-            manager for credentials. Ripple can’t verify the site you’re pasting
-            into.
+            <strong>Privacy.</strong> Session history stays in memory. Permanent
+            pins are encrypted on your Mac.
+          </p>
+          <p>
+            <strong>Access.</strong> Automatic paste requires Accessibility
+            permission.
+          </p>
+          <p>
+            <strong>Credentials.</strong> Use a password manager. Ripple can’t
+            verify the destination.
           </p>
           <a href={docs + "PRIVACY.md"}>Read the privacy policy ↗</a>
         </div>
       </section>
-      <section class="wrap split">
-        <h2>
-          Worth switching<b>?</b>
-        </h2>
-        <div>
-          <p>
-            Already happy searching recent copies in Spotlight? You may have
-            everything you need.
-          </p>
-          <p>
-            Choose Ripple if you regularly reuse protected text, pull words from
-            screenshots or want to exclude specific apps from history.
-          </p>
-          <a href={docs + "docs/comparison.md"}>
-            Compare Spotlight, Raycast, Paste and more ↗
-          </a>
-        </div>
-      </section>
-      <section class="end wrap">
-        <h2>
-          Keep your last copy<b>.</b>
-        </h2>
-        <button class="primary download">Download for Mac ↓</button>
-      </section>
     </main>
     <footer class="wrap">
       <small>Ripple 3.4 · MIT License</small>
-      <nav>
+      <nav aria-label="Resources">
         <a href={docs + "docs/guide.md"}>Guide ↗</a>
         <a href={docs + "SECURITY.md"}>Security ↗</a>
         <a href={repo}>GitHub ↗</a>
@@ -254,9 +254,7 @@ const features = [
       <form method="dialog">
         <button aria-label="Close">×</button>
       </form>
-      <h2 id="dialog-title">
-        Get Ripple<b>.</b>
-      </h2>
+      <h2 id="dialog-title">Get Ripple.</h2>
       <small>v3.4.0 · Apple silicon · macOS 14+</small>
       <p>
         Ripple is ad hoc signed. The installer is unsigned and neither download

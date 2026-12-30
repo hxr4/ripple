@@ -17,12 +17,33 @@ dialog.addEventListener("click", (e) => {
   )
     dialog.close();
 });
+
+const copy = document.querySelector<HTMLButtonElement>(".copy")!;
+const status = document.querySelector<HTMLElement>("#copy-status")!;
+copy.addEventListener("click", async () => {
+  const url = "https://ripple-one-alpha.vercel.app/";
+  try {
+    await navigator.clipboard.writeText(url);
+    status.textContent = "Link copied. Send it to your Mac.";
+  } catch {
+    const field = document.createElement("input");
+    field.value = url;
+    field.readOnly = true;
+    field.setAttribute("aria-label", "Ripple website link");
+    status.replaceChildren("Copy this link manually ", field);
+    field.focus();
+    field.select();
+  }
+});
 const next = document.querySelector<HTMLButtonElement>("#next")!;
 const sample = document.querySelector("#sample span")!;
 const hint = document.querySelector("#hint")!;
 const states = [
-  ["", "Insert the protected login prefix.", "⌃1　Use pinned text"],
-  ["", "Simulate a successful Touch ID check.", "Simulate Touch ID"],
+  [
+    "",
+    "Start with the server address on your clipboard.",
+    "⌃1　Insert pin with Touch ID",
+  ],
   [
     "ripple-user@",
     "The server address is still on your clipboard.",
@@ -36,6 +57,19 @@ const states = [
 ];
 let index = 0;
 const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+next.addEventListener("keydown", (event) => {
+  if (
+    index === 1 &&
+    event.metaKey &&
+    event.code === "KeyV" &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !event.repeat
+  ) {
+    event.preventDefault();
+    next.click();
+  }
+});
 next.addEventListener("click", () => {
   index = (index + 1) % states.length;
   const [value, message, label] = states[index];
@@ -52,8 +86,8 @@ next.addEventListener("click", () => {
     { opacity: 0 },
     { opacity: 1, duration: 0.24, overwrite: true },
   );
-  if (index === 2 || index === 3) {
-    const source = document.querySelectorAll(".line code")[3 - index];
+  if (index === 1 || index === 2) {
+    const source = document.querySelectorAll(".line code")[2 - index];
     // Only move the newly inserted fragment. Let narrow screens wrap naturally.
     const part = document.createElement("span");
     const prefix = states[index - 1][0];
@@ -111,12 +145,7 @@ gsap.matchMedia().add(motion.media, () => {
         stagger: 0.065,
       })
       .from(
-        "h1 b",
-        { scale: 0, y: -22, ease: "back.out(2.4)", duration: 0.46 },
-        0.23,
-      )
-      .from(
-        ".hero p,.actions",
+        ".hero p,.actions,#notice",
         { opacity: 0, y: 14, stagger: 0.07, duration: 0.48 },
         0.14,
       )
@@ -137,7 +166,7 @@ gsap.matchMedia().add(motion.media, () => {
           scaleX: 0.92,
           scaleY: 0.72,
           opacity: 0,
-          clipPath: "inset(16.6% 0 80% round 32px)",
+          clipPath: "inset(0 0 95% round 32px)",
           duration: 0.66,
           ease: "power4.out",
         },
@@ -205,7 +234,7 @@ gsap.matchMedia().add(motion.media, () => {
     }
   });
   document
-    .querySelectorAll(".split>h2,.split:not(#features)>div,details,.end>*")
+    .querySelectorAll(".highlights article,.split>div,details")
     .forEach((el) => reveals.observe(el));
   return () => {
     events.abort();

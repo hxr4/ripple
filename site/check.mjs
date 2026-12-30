@@ -1,63 +1,132 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
+const link = "https://ripple-one-alpha.vercel.app/";
 try {
-  for (const width of [1440, 390, 320, 768, 1024]) {
+  for (const [width, reduced] of [
+    [390, true],
+    [1440, true],
+    [320, true],
+    [768, true],
+    [1024, true],
+    [390, false],
+    [1440, false],
+  ]) {
+    const phone = width <= 720;
     const page = await browser.newPage({
-      viewport: { width, height: width > 1000 ? 960 : 844 },
-      reducedMotion:
-        width === 1440 || width === 390 ? "no-preference" : "reduce",
+      viewport: { width, height: phone ? 844 : 960 },
+      reducedMotion: reduced ? "reduce" : "no-preference",
     });
+    page.setDefaultTimeout(7000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    page.setDefaultTimeout(3000);
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (value) => {
+            window.testLink = value;
+          },
+        },
+      }),
+    );
     await page.goto("http://localhost:4382/", { waitUntil: "networkidle" });
     await page.evaluate(() => document.fonts.ready);
-    if (process.env.CAPTURE) await page.waitForTimeout(1100);
-    if (process.env.CAPTURE)
-      await page.screenshot({
-        fullPage: true,
-        path: "/tmp/ripple-" + width + ".png",
-      });
+    if (!reduced) await page.waitForTimeout(900);
+    const checkLayout = async () =>
+      assert(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <= innerWidth &&
+            [...document.images].every((i) => i.naturalWidth > 0),
+        ),
+      );
+    await checkLayout();
+    const verifyContrast = async () => {
+      const issues = await page.evaluate(async () =>
+        (
+          await window.axe.run(document, { runOnly: ["color-contrast"] })
+        ).violations.map((v) => v.nodes.map((n) => n.failureSummary)),
+      );
+      assert.deepEqual(issues, []);
+    };
+    if (reduced && [390, 1440].includes(width)) {
+      await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
+      await verifyContrast();
+    }
+    if (reduced) {
+      assert.equal(await page.locator(".rings canvas").count(), 0);
+      assert.equal(
+        await page.evaluate(() => document.getAnimations().length),
+        0,
+      );
+    }
+    const cta = page.locator(phone ? ".copy" : ".download");
+    assert(!(await page.locator(phone ? ".download" : ".copy").isVisible()));
+    for (
+      let n = 0;
+      n < 8 && !(await cta.evaluate((e) => e === document.activeElement));
+      n++
+    )
+      await page.keyboard.press("Tab");
     assert(
-      await page.evaluate(
-        () =>
-          document.documentElement.scrollWidth <= innerWidth &&
-          [...document.images].every((i) => i.naturalWidth > 0),
+      await cta.evaluate(
+        (e) =>
+          e === document.activeElement &&
+          getComputedStyle(e).outlineStyle === "solid",
       ),
     );
-    await page.locator(".download").first().click();
-    assert(await page.locator("dialog").isVisible());
-    assert.equal(await page.locator("dialog .links a").count(), 2);
-    const installer = page.locator('dialog a[href$=".pkg"]');
-    await installer.hover();
-    await installer.evaluate(async (link) => {
-      await Promise.all(
-        link.getAnimations().map((animation) => animation.finished),
+    await page.keyboard.press("Enter");
+    if (phone) {
+      assert.equal(await page.evaluate(() => window.testLink), link);
+      await page.evaluate(
+        () =>
+          (navigator.clipboard.writeText = async () => {
+            throw new Error("denied");
+          }),
       );
-    });
-    const colors = await installer.evaluate((link) => {
-      const style = getComputedStyle(link);
-      return [style.color, style.backgroundColor];
-    });
-    assert.deepEqual(colors, ["rgb(8, 8, 8)", "rgb(255, 99, 22)"]);
-    await page.keyboard.press("Escape");
-    for (const item of await page.locator("summary").all()) await item.click();
-    assert.equal(await page.locator("details[open]").count(), 6);
-    for (const text of [
-      "",
-      "ripple-user@",
-      "ripple-user@stage.example.com",
-      "",
-    ]) {
-      await page.click("#next");
-      assert.equal(await page.textContent("#sample span"), text);
+      await page.keyboard.press("Enter");
+      assert.equal(await page.locator("#copy-status input").inputValue(), link);
+    } else {
+      assert(await page.locator("dialog").isVisible());
+      const installer = page.locator('dialog a[href$=".pkg"]');
+      await installer.hover();
+      await installer.evaluate(async (e) =>
+        Promise.all(e.getAnimations().map((a) => a.finished)),
+      );
+      assert.deepEqual(
+        await installer.evaluate((e) => [
+          getComputedStyle(e).color,
+          getComputedStyle(e).backgroundColor,
+        ]),
+        ["rgb(8, 8, 8)", "rgb(255, 99, 22)"],
+      );
+      if (reduced && width === 1440) await verifyContrast();
+      await page.keyboard.press("Escape");
+      assert(await cta.evaluate((e) => e === document.activeElement));
     }
-    await page.locator(".download").last().click();
-    await page.click("dialog button");
-    assert(!(await page.locator("dialog").isVisible()));
+    await page.keyboard.press("Tab");
+    assert(
+      await page.locator("#next").evaluate((e) => e === document.activeElement),
+    );
+    await page.keyboard.press("Enter");
+    assert.equal(await page.textContent("#sample span"), "ripple-user@");
+    await page.keyboard.press("Meta+v");
+    assert.equal(
+      await page.textContent("#sample span"),
+      "ripple-user@stage.example.com",
+    );
+    await checkLayout();
+    await page.keyboard.press("Space");
+    assert.equal(await page.textContent("#sample span"), "");
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+    }
+    assert.equal(await page.locator("details[open]").count(), 4);
+    await checkLayout();
+    if (reduced && [390, 1440].includes(width)) await verifyContrast();
     assert.deepEqual(errors, []);
-    console.log(width, "passed");
+    console.log(width, reduced ? "reduced" : "motion", "passed");
     await page.close();
   }
 } finally {
