@@ -1,4 +1,6 @@
-# Ripple 3.4
+# Ripple 3.4.1
+
+For the public 3.4.0 build 11, see the [previous guide](https://github.com/hxr4/ripple/blob/8fb66c8fb093de7eea934d038811a2eb5f0325e6/docs/guide.md).
 
 Choose **Check for Updates** in the Ripple menu to open [GitHub releases](https://github.com/hxr4/ripple/releases). Downloads and installation are manual.
 

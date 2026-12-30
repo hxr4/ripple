@@ -1,6 +1,8 @@
 # Ripple privacy policy
 
-Effective 29 December 2026 · Ripple 3.4 for macOS · Maintained by [hxr4](https://github.com/hxr4)
+Ripple 3.4.1 for macOS · Applies from installation of this version · Maintained by [hxr4](https://github.com/hxr4)
+
+For the public 3.4.0 build 11 policy, see [the previous version](https://github.com/hxr4/ripple/blob/8fb66c8fb093de7eea934d038811a2eb5f0325e6/PRIVACY.md).
 
 ## What happens when you open Ripple
 
