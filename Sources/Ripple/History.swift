@@ -218,6 +218,7 @@ final class History: ObservableObject {
   @Published var editing: String?
   @Published var draft = ""
   @Published var shortcuts = Set<Int>()
+  private var deviceIndex: PermanentPins.DeviceIndex?
   private var comparisonKey: SymmetricKey?
   private(set) var unavailable = false
   var canCollect: Bool { loaded && !legacy && !unavailable }
@@ -244,12 +245,13 @@ final class History: ObservableObject {
   func restorePins() {
     guard !loaded else { return }
     do {
-      let saved = try persistence.read()
+      let (saved, device) = try persistence.read()
       guard saved.allSatisfy(\.indexed) else { throw PermanentPins.Failure.legacy }
-      let indexKey = saved.isEmpty ? nil : try persistence.comparisonKey(create: false)
+      let indexKey = try device?.comparisonKey()
       var candidate = vault
       try candidate.reserve(saved)
       slots = saved
+      deviceIndex = device
       comparisonKey = indexKey
       vault = candidate
       loaded = true
@@ -364,6 +366,7 @@ final class History: ObservableObject {
     loaded = true
     sessionEpoch += 1
     slots = []
+    deviceIndex = nil
     comparisonKey = nil
     unavailable = false
     legacy = false
@@ -462,7 +465,7 @@ final class History: ObservableObject {
       var next = slots
       next[i].alias = c.alias
       do {
-        try persistence.save(next)
+        try persistence.save(next, device: deviceIndex)
         slots = next
       } catch {
         message = "Could not save name"
@@ -505,14 +508,17 @@ final class History: ObservableObject {
       value.size <= limit / 2
     else { throw PermanentPins.Failure.limit }
     var slot = try PermanentPins.Slot(value, number: number)
-    let indexKey = try comparisonKey ?? persistence.comparisonKey(create: slots.isEmpty)
+    guard slots.isEmpty || deviceIndex != nil else { throw PermanentPins.Failure.unavailable }
+    let device = try deviceIndex ?? PermanentPins.DeviceIndex()
+    let indexKey = try comparisonKey ?? device.comparisonKey()
     slot.index(value, using: indexKey)
     let next = (slots + [slot]).sorted { $0.number < $1.number }
     candidate.remove(value.id)
     try candidate.reserve(next)
     guard !suspended else { throw PermanentPins.Failure.unavailable }
-    try persistence.save(next)
+    try persistence.save(next, device: device)
     lockPins()
+    deviceIndex = device
     comparisonKey = indexKey
     slots = next
     pinsChanged?()
@@ -548,7 +554,7 @@ final class History: ObservableObject {
     if c.slot != nil {
       let next = slots.filter { $0.id != c.id }
       do {
-        try persistence.save(next)
+        try persistence.save(next, device: deviceIndex)
         try vault.reserve(next)
       } catch {
         message = "Could not remove pin"
@@ -556,7 +562,7 @@ final class History: ObservableObject {
       }
       slots = next
       lockPins()
-      if slots.isEmpty { comparisonKey = nil }
+      if slots.isEmpty { deviceIndex = nil; comparisonKey = nil }
       pinsChanged?()
     } else {
       vault.remove(c.id)

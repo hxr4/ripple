@@ -46,13 +46,47 @@ struct PermanentPins {
     var date: Date
   }
 
-  static let header = Data("RPL2".utf8)
-  // Domain separation keeps the comparison key independent of catalog encryption.
-  func comparisonKey(create: Bool) throws -> SymmetricKey {
-    HKDF<SHA256>.deriveKey(
-      inputKeyMaterial: try key(create), info: Data("Ripple.pin.match.v1".utf8), outputByteCount: 32
-    )
+  static let header = Data("RPL3".utf8)
+  static let previousHeader = Data("RPL2".utf8)
+
+  // This key can only compare candidate contents. Its access policy is separate
+  // from the biometric private keys required for opening actual pin payloads.
+  struct DeviceIndex: Codable {
+    let handle: Data
+    let peer: Data
+    init() throws {
+      #if RIPPLE_TESTS
+        handle = P256.KeyAgreement.PrivateKey().rawRepresentation
+      #else
+        guard SecureEnclave.isAvailable,
+          let policy = SecAccessControlCreateWithFlags(
+            nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .privateKeyUsage, nil)
+        else { throw Failure.unavailable }
+        handle = try SecureEnclave.P256.KeyAgreement.PrivateKey(
+          accessControl: policy).dataRepresentation
+      #endif
+      peer = P256.KeyAgreement.PrivateKey().publicKey.x963Representation
+    }
+
+    func comparisonKey() throws -> SymmetricKey {
+      #if RIPPLE_TESTS
+        let device = try P256.KeyAgreement.PrivateKey(rawRepresentation: handle)
+      #else
+        let device = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: handle)
+      #endif
+      let shared = try device.sharedSecretFromKeyAgreement(
+        with: P256.KeyAgreement.PublicKey(x963Representation: peer))
+      return shared.hkdfDerivedSymmetricKey(
+        using: SHA256.self, salt: PermanentPins.header,
+        sharedInfo: Data("Ripple.pin.match.v2".utf8), outputByteCount: 32)
+    }
   }
+
+  private struct Catalog: Codable {
+    let deviceIndex: DeviceIndex
+    let slots: [Slot]
+  }
+
   static func tag(_ id: String, using key: SymmetricKey) -> Data {
     Data(HMAC<SHA256>.authenticationCode(for: Data(id.utf8), using: key))
   }
@@ -146,14 +180,19 @@ struct PermanentPins {
 
     return try Data(contentsOf: file)
   }
-  func read() throws -> [Slot] {
-    guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+  func read() throws -> (slots: [Slot], device: DeviceIndex?) {
+    guard FileManager.default.fileExists(atPath: file.path) else { return ([], nil) }
     let raw = try contents()
     guard raw.starts(with: Self.header) else { throw Failure.legacy }
     let bytes = try AES.GCM.open(
       AES.GCM.SealedBox(combined: raw.dropFirst(Self.header.count)), using: key(false),
       authenticating: Self.header)
-    let slots = try PropertyListDecoder().decode([Slot].self, from: bytes)
+    let catalog = try PropertyListDecoder().decode(Catalog.self, from: bytes)
+    try validate(catalog.slots)
+    guard catalog.slots.allSatisfy(\.indexed) else { throw Failure.malformed }
+    return (catalog.slots.sorted { $0.number < $1.number }, catalog.deviceIndex)
+  }
+  private func validate(_ slots: [Slot]) throws {
     guard slots.count <= 80, Set(slots.map(\.number)).count == slots.count,
       Set(slots.map(\.id)).count == slots.count,
       slots.allSatisfy({
@@ -161,15 +200,21 @@ struct PermanentPins {
       }),
       slots.reduce(0, { $0 + $1.size }) <= SessionVault.limit / 2
     else { throw Failure.limit }
-    return slots.sorted { $0.number < $1.number }
+
   }
   // Called only after explicit Touch ID approval. Never stage legacy data in the picker.
   func migrate(using auth: LAContext, stillAllowed: () -> Bool) throws {
     let raw = try contents()
-    let indexKey = try comparisonKey(create: false)
+    guard stillAllowed(), !raw.starts(with: Self.header) else { throw Failure.unavailable }
+    let device = try DeviceIndex()
+    let indexKey = try device.comparisonKey()
     var next: [Slot]
-    if raw.starts(with: Self.header) {
-      next = try read()
+    if raw.starts(with: Self.previousHeader) {
+      let bytes = try AES.GCM.open(
+        AES.GCM.SealedBox(combined: raw.dropFirst(Self.previousHeader.count)),
+        using: key(false), authenticating: Self.previousHeader)
+      next = try PropertyListDecoder().decode([Slot].self, from: bytes)
+      try validate(next)
     } else {
       let data = try AES.GCM.open(
         AES.GCM.SealedBox(combined: raw), using: key(false), authenticating: Self.context)
@@ -181,23 +226,24 @@ struct PermanentPins {
       }
     }
     // Verify the actual device handles before replacing the old catalog.
-    for i in next.indices where !next[i].indexed {
+    for i in next.indices {
       guard stillAllowed() else { throw Failure.unavailable }
       let payload = try next[i].unlock(using: auth)
       next[i].index(payload.clip(date: next[i].date, pin: .permanent), using: indexKey)
     }
     guard stillAllowed(), try contents() == raw else { throw Failure.unavailable }
-    try save(next)
+    try save(next, device: device) { try stillAllowed() && contents() == raw }
   }
-  func save(_ permanent: [Slot]) throws {
+  func save(_ permanent: [Slot], device: DeviceIndex? = nil,
+    beforeReplace: () throws -> Bool = { true }) throws {
     let manager = FileManager.default
     if permanent.isEmpty {
       // Never recursively remove a directory at the expected file path.
       if unlink(file.path) != 0 && errno != ENOENT { throw Failure.unavailable }
       return
     }
-    guard permanent.count <= 80, permanent.reduce(0, { $0 + $1.size }) <= SessionVault.limit / 2
-    else { throw Failure.limit }
+    try validate(permanent)
+    guard let device, permanent.allSatisfy(\.indexed) else { throw Failure.malformed }
     let dir = file.deletingLastPathComponent()
     try manager.createDirectory(
       at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -211,7 +257,7 @@ struct PermanentPins {
     try folder.setResourceValues(settings)
     let encoder = PropertyListEncoder()
     encoder.outputFormat = .binary
-    let data = try encoder.encode(permanent)
+    let data = try encoder.encode(Catalog(deviceIndex: device, slots: permanent))
     let secret = try key(!manager.fileExists(atPath: file.path))
     guard let sealed = try AES.GCM.seal(data, using: secret, authenticating: Self.header).combined
     else { throw Failure.malformed }
@@ -225,6 +271,7 @@ struct PermanentPins {
     try handle.write(contentsOf: ciphertext)
     try handle.synchronize()
     try handle.close()
+    guard try beforeReplace() else { throw Failure.unavailable }
     guard rename(tmp.path, file.path) == 0 else { throw Failure.malformed }
   }
 }

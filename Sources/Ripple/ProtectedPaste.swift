@@ -216,7 +216,7 @@ extension Controller {
     let a = NSAlert()
     a.messageText = "Protect existing pins with Touch ID?"
     a.informativeText =
-      "This replaces the old file. Pins become unreadable if fingerprints change or you move to another Mac. Keep originals in a password manager."
+      "This one-way upgrade replaces the old file. Older builds cannot open the new file. Pins become unreadable if fingerprints change or you move to another Mac. Keep originals in a password manager."
     a.addButton(withTitle: "Upgrade")
     a.addButton(withTitle: "Cancel")
     if a.runModal() == .alertFirstButtonReturn {

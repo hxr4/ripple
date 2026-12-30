@@ -24,7 +24,7 @@ Protected text uses direct Accessibility insertion after checking the destinatio
 
 ## Release hardening
 
-The catalog contains an HMAC-SHA256 tag for each protected value. A domain-separated HKDF key derived from the Keychain secret enables exact repeat checks. This trades some protection against offline guessing after Keychain compromise for suppression across launches. Existing collections are verified with Touch ID before replacement. If the comparison data is unavailable, collection waits and macOS copy and paste remain available.
+The catalog contains an HMAC-SHA256 tag for each protected value. Format 3 uses CryptoKit key agreement with a separate Secure Enclave key to derive the comparison key. Only the device-bound handle and public peer are stored with the catalog. The payload keys still require biometric authorization. Older backups, a compromised unlocked Mac and process memory remain risks. Existing collections are verified with Touch ID before replacement. If the comparison data is unavailable, collection waits and macOS copy and paste remain available.
 
 Use secure entry to avoid the original clipboard copy. Exclusions supplement source markers. Direct entry does not establish trust in a destination. Image delivery requires a separate opt-in. Screen Shield also pauses collection. No capture flag prevents all screenshots.
 

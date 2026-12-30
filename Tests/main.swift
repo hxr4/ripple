@@ -324,7 +324,7 @@ pins.switchTo(.pins)
 precondition(pins.current?.pinKind == .permanent)
 let bytes = try Data(contentsOf: store.file)
 precondition(bytes.range(of: Data("permanent fixture".utf8)) == nil)
-let restored = try store.read()
+let restored = try store.read().slots
 let clear = try restored[0].unlock(using: LAContext())
 precondition(clear.title == "permanent fixture" && pins.current?.title == "Permanent pin 1")
 precondition(!pins.write(pins.current!, to: board))
@@ -566,7 +566,13 @@ stage(phrase)
 precondition(!repeatHistory.capture(board))
 precondition(repeatHistory.clear(board))
 let preIndex = try PermanentPins.Slot(Clip(id: "pre", title: phrase, origin: "Old"), number: 4)
-try store.save([preIndex])
+func writeOldCatalog(_ slots: [PermanentPins.Slot]) throws {
+  let header = PermanentPins.previousHeader
+  let old = try AES.GCM.seal(PropertyListEncoder().encode(slots), using: testKey,
+    authenticating: header).combined!
+  try (header + old).write(to: store.file)
+}
+try writeOldCatalog([preIndex])
 let upgradePreview = fresh()
 stage(phrase)
 precondition(upgradePreview.legacy && !upgradePreview.capture(board))
@@ -675,3 +681,35 @@ for (i, text) in [
   "ghp_" + synthetic, "qXvKzMwJrTsGbNtV", "Xx8!fixtureOnly", "key: " + String(repeating:"a",count:40),
 ].enumerated() { precondition(Privacy.sensitive(text), "Sensitive filter case \(i)") }
 print("Filter boundary, URL, path, identifier and synthetic secret checks passed")
+
+// Fully indexed build 11 must migrate too, including short values.
+let fakeShort = Clip(id: "fake", title: "0071", origin: "Test", alias: "Lab")
+var priorSlot = try PermanentPins.Slot(fakeShort, number: 7)
+priorSlot.index(fakeShort, using: SymmetricKey(size: .bits256))
+precondition(priorSlot.indexed)
+try writeOldCatalog([priorSlot])
+let waiting = fresh()
+let beforeUpgrade = try Data(contentsOf: store.file)
+stage("safe sample")
+precondition(waiting.legacy && !waiting.capture(board))
+var checks = 0
+do {
+  try waiting.upgrade(using: LAContext(), board: board) { checks += 1; return checks < 4 }
+  fatalError("Canceled conversion replaced a pin")
+} catch PermanentPins.Failure.unavailable {}
+let afterCancel = try Data(contentsOf: store.file)
+precondition(beforeUpgrade == afterCancel)
+try waiting.upgrade(using: LAContext(), board: board) { true }
+let updated = try store.read()
+let slot7 = updated.slots[0]
+let unlocked7 = try slot7.unlock(using: LAContext())
+precondition(slot7.indexed && slot7.number == 7 && slot7.alias == "Lab")
+precondition(slot7.match != priorSlot.match && unlocked7.title == fakeShort.title)
+let reopened = fresh()
+reopened.setPrivacy(false, board: board)
+stage(fakeShort.title)
+precondition(!reopened.capture(board) && !reopened.capture(board, manual: true))
+stage("0072")
+precondition(reopened.capture(board))
+precondition(reopened.clear(board))
+print("Device index, canceled conversion, existing indexed slots and short repeat copies passed")

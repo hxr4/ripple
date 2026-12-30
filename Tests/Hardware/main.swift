@@ -14,3 +14,12 @@ do {
   precondition(error.domain == LAError.errorDomain && error.code == LAError.notInteractive.rawValue)
 }
 print("Secure Enclave denied access without interaction")
+
+// Exercise the production device key without touching users' existing pins.
+let deviceIndex = try PermanentPins.DeviceIndex()
+let first = try deviceIndex.comparisonKey()
+let encoded = try PropertyListEncoder().encode(deviceIndex)
+let restoredIndex = try PropertyListDecoder().decode(PermanentPins.DeviceIndex.self, from: encoded)
+let second = try restoredIndex.comparisonKey()
+precondition(first == second)
+print("Device comparison key reopened without biometric access to the pin payload")

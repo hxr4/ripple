@@ -26,7 +26,7 @@ Each permanent pin has a separate Secure Enclave key. Changing fingerprints or M
 
 **Working with sensitive data?** Use **New Secure Pin** from the menu bar to type a value without copying it. Exact repeats of protected values stay out of history across restarts. **Exclude Apps from History** lets you exclude tools such as Terminal. These controls leave normal ⌘C and ⌘V alone.
 
-**Upgrading from 3.3 or an early 3.4 build?** Choose **Upgrade Permanent Pins** from the menu bar after checking your originals. With existing pins, Ripple waits to collect history until you authorize verification and conversion with Touch ID. Read the [upgrade guide](docs/guide.md) first.
+**Upgrading from 3.4.0 or earlier?** Choose **Upgrade Permanent Pins** from the menu bar after checking your originals. With existing pins, Ripple waits to collect history until you authorize verification and conversion with Touch ID. Read the [upgrade guide](docs/guide.md) first.
 
 [Compare Ripple with Spotlight, Maccy, Paste, Raycast and CopyLocker](docs/comparison.md).
 
