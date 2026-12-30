@@ -64,7 +64,7 @@ If you only need the last thing you copied, ordinary paste is already the fastes
 | **Encrypted history** | Apple CryptoKit seals clip content with AES-256-GCM using an in-memory session key. Closing the picker releases the decrypted list. |
 | **Automatic text history** | Saves eligible text locally. No automatic images or rich formatting. Enabling or resuming skips the preceding copy. |
 | **Credential filtering** | Privacy Mode screens for common API keys, private keys, likely passwords, PINs and authentication headers. Turning it off temporarily allows sensitive text. |
-| **Short retention** | Ordinary clips expire after an hour by default, or earlier on sleep, session deactivation or quit. Temporary pins last until quit. Permanent pins stay on disk until removed. |
+| **Short retention** | Unpinned clips expire after an hour by default. Locking your Mac, system or display sleep, switching users and quitting always clear unpinned history. Temporary pins last until quit. Permanent pins stay on disk until removed. |
 | **Your controls** | **⌘Delete** removes an ordinary clip. Right-click to delete a permanent pin. **Clear History** removes all clips and pins. **Pause Clipboard** stops new captures. |
 
 Ripple uses no account, ad tracking or clipboard upload service. Only permanent pins are deliberately written to disk. It holds up to 80 clips in a 40 MiB payload budget. Both pin types share a 20 MiB limit and the 80 slots. Choose 15 minutes, 1, 6 or 24 hours or until sleep or quit for unpinned clips. On-demand OCR and screenshot copies do not automatically enter history.

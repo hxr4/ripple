@@ -713,3 +713,18 @@ stage("0072")
 precondition(reopened.capture(board))
 precondition(reopened.clear(board))
 print("Device index, canceled conversion, existing indexed slots and short repeat copies passed")
+
+for reason in ["lock", "system", "display", "session"] {
+  let retention = fresh()
+  retention.retention = 0
+  stage("pinned sample")
+  precondition(retention.capture(board))
+  retention.pin(retention.current!)
+  stage("unpinned sample")
+  precondition(retention.capture(board))
+  retention.suspend(reason, board: board)
+  retention.resume(reason, board: board)
+  retention.beginViewing()
+  precondition(retention.items.count == 1 && retention.current?.pinKind == .temporary)
+}
+print("Lock, system sleep, display sleep and session clearing passed")

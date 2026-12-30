@@ -243,6 +243,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
       choice.state = h.retention == n ? .on : .off
       options.addItem(choice)
     }
+    options.addItem(.separator())
+    for text in ["Unpinned history always clears on lock,", "system or display sleep, user switching or quit."] {
+      options.addItem(NSMenuItem(title: text, action: nil, keyEquivalent: ""))
+    }
     let retention = NSMenuItem(title: "Keep Unpinned History", action: nil, keyEquivalent: "")
     retention.submenu = options
     menu.addItem(retention)
