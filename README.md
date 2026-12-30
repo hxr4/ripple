@@ -30,7 +30,7 @@ Each permanent pin has a separate Secure Enclave key. Changing fingerprints or M
 
 [Compare Ripple with Spotlight, Maccy, Paste, Raycast and CopyLocker](docs/comparison.md).
 
-**Privacy Mode** starts on. Right-click the shield or choose **Restore Privacy Mode** in the menu bar. Pick 5, 15 (default), 30 or 60 minutes, or Never. Never skips the timer only. Lock, sleep, switching users, Screen Shield or quitting still end the exception. Explicitly concealed copies and known password-manager sources stay excluded. Restoring privacy only affects future copies. Remove earlier sensitive clips yourself.
+**Privacy Mode** starts on. Right-click the shield or choose **Restore Privacy Mode** in the menu bar. Pick 5, 15 (default), 30 or 60 minutes. The old unlimited setting resets to 15 minutes on upgrade. Lock, sleep, switching users, Screen Shield or quitting still end the exception. Explicitly concealed copies and known password-manager sources stay excluded. Restoring privacy only affects future copies. Remove earlier sensitive clips yourself.
 
 Automatic text capture is on by default. If text or a requested formatted representation exceeds 65,536 bytes, Ripple shows **Too large to save (64 KB limit)** and skips the item. The system clipboard is unchanged. Uncheck **Automatically Save Text** in the menu bar for manual mode. Capture and pause preferences persist. ⌘V always uses the system clipboard. Use ⌘S inside Ripple for clipboard images.
 

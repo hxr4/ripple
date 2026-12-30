@@ -598,19 +598,23 @@ print(
 let timed = fresh()
 precondition(timed.privacyMinutes == 15 && timed.pinMinutes == -1 && timed.authorization() == nil)
 let anchor = ContinuousClock.now
+precondition(History.durations == [5, 15, 30, 60])
+prefs.set(0, forKey: "privacyMinutes")
+let previouslyUnlimited = fresh()
+precondition(previouslyUnlimited.privacyMinutes == 15 && prefs.integer(forKey: "privacyMinutes") == 15)
+previouslyUnlimited.setPrivacy(false, board: board, now: anchor)
+previouslyUnlimited.checkPrivacy(now: anchor.advanced(by: .seconds(900)), board: board)
+precondition(previouslyUnlimited.privacyOn)
 for duration in History.durations {
   timed.setPrivacyMinutes(duration, board: board)
   timed.setPrivacy(false, board: board, now: anchor)
   timed.checkPrivacy(
-    now: anchor.advanced(by: .seconds(duration == 0 ? 999999 : duration * 60 - 1)), board: board)
+    now: anchor.advanced(by: .seconds(duration * 60 - 1)), board: board)
   precondition(!timed.privacyOn)
-  if duration != 0 {
-    timed.checkPrivacy(now: anchor.advanced(by: .seconds(duration * 60)), board: board)
-    precondition(timed.privacyOn)
-  } else {
-    stage("password=synthetic fixture")
-    precondition(timed.capture(board))
-  }
+  timed.checkPrivacy(now: anchor.advanced(by: .seconds(duration * 60)), board: board)
+  precondition(timed.privacyOn)
+  stage("password=synthetic fixture")
+  precondition(!timed.capture(board))
   let relaunched = fresh()
   precondition(relaunched.privacyOn && relaunched.privacyMinutes == duration)
 }
@@ -618,7 +622,8 @@ timed.suspend("lock", board: board)
 precondition(timed.privacyOn)
 timed.resume("lock", board: board)
 timed.setPrivacyMinutes(123, board: board)
-precondition(timed.privacyMinutes == 0)
+timed.setPrivacyMinutes(0, board: board)
+precondition(timed.privacyMinutes == 60)
 for duration in History.pinDurations {
   timed.setPinMinutes(duration)
   let context = LAContext()

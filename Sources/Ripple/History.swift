@@ -94,9 +94,9 @@ final class History: ObservableObject {
   private let persistence: PermanentPins
   private var loaded = false
   @Published private(set) var privacyOn = true
-  static let durations = [5, 15, 30, 60, 0]
+  static let durations = [5, 15, 30, 60]
   static func durationLabel(_ minutes: Int) -> String {
-    minutes == 0 ? "Never" : minutes == 60 ? "1 hour" : "\(minutes) minutes"
+    minutes == 60 ? "1 hour" : "\(minutes) minutes"
   }
   var privacyMinutes: Int {
     guard let minutes = preferences.object(forKey: "privacyMinutes") as? Int,
@@ -105,8 +105,7 @@ final class History: ObservableObject {
     return minutes
   }
   var privacyDescription: String {
-    privacyMinutes == 0
-      ? "until you turn it on, lock, sleep or quit" : "for " + Self.durationLabel(privacyMinutes)
+    "for " + Self.durationLabel(privacyMinutes)
   }
   func setPrivacyMinutes(_ minutes: Int, board: NSPasteboard = .general) {
     guard Self.durations.contains(minutes) else { return }
@@ -123,7 +122,7 @@ final class History: ObservableObject {
     reset = nil
     let seconds = privacyMinutes * 60
     let on = enabled || suspended || shielded
-    deadline = on || seconds == 0 ? nil : now.advanced(by: .seconds(seconds))
+    deadline = on ? nil : now.advanced(by: .seconds(seconds))
     privacyOn = on
     sessionEpoch += 1
     count = board.changeCount
@@ -291,6 +290,9 @@ final class History: ObservableObject {
   ) {
     self.persistence = persistence
     self.preferences = preferences
+    if (preferences.object(forKey: "privacyMinutes") as? Int) == 0 {
+      preferences.set(15, forKey: "privacyMinutes")
+    }
     automatic = preferences.object(forKey: "filteredAutomaticText") as? Bool ?? true
     paused = preferences.bool(forKey: "capturePaused")
     count = board.changeCount

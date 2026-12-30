@@ -50,7 +50,7 @@ Choose **Exclude Apps from History** and check a running app to exclude. Uncheck
 
 ### Privacy Mode
 
-The shield in the search bar and Privacy Mode in the menu bar control the same setting. On filters likely secrets. Off allows sensitive text. Right-click the shield or use **Restore Privacy Mode** to select 5, 15 (default), 30 or 60 minutes, or Never. Changing the duration while off restarts the timer. Never disables automatic expiry until you turn protection on or a lock, sleep, user switch, Screen Shield or quit ends the exception. Sleep, session deactivation and restarting restore protection sooner. Switching protection on does not erase previously captured data. Use ⌘Delete to remove a sensitive entry.
+The shield in the search bar and Privacy Mode in the menu bar control the same setting. On filters likely secrets. Off allows sensitive text. Right-click the shield or use **Restore Privacy Mode** to select 5, 15 (default), 30 or 60 minutes. Changing the duration while off restarts the timer. An old unlimited interval becomes 15 minutes on upgrade. Lock, sleep, switching users, Screen Shield or quitting restore protection earlier. Switching protection on does not erase previously captured data. Use ⌘Delete to remove a sensitive entry.
 
 ### Permissions
 

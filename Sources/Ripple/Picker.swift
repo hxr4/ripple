@@ -219,8 +219,7 @@ struct PickerView: View {
           ForEach(History.durations, id: \.self) { minutes in
             Button(
               (h.privacyMinutes == minutes ? "✓ " : "")
-                + (minutes == 0
-                  ? "Never auto-restore" : "Restore after " + History.durationLabel(minutes))
+                + "Restore after " + History.durationLabel(minutes)
             ) { h.setPrivacyMinutes(minutes) }
           }
         }
