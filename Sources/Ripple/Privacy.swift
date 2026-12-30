@@ -32,11 +32,14 @@ enum Privacy {
     #"(?im)(?:^|[\s\"'])(?:x[-_])?(?:auth|authorization|auth[-_]token|client[-_]secret|api[-_]key|session[-_]id|access[-_]token)\s*[\"']?\s*[:=]\s*\S+"#,
     #"(?i)\b(?:your\s+|login\s+|security\s+|verification\s+|one[- ]time\s+)?(?:code|otp|pin)\s*(?:is\s+|[:=]\s*)[0-9]{4,10}\b|\b[0-9]{4,10}\s+is\s+your\s+(?:code|otp|pin)\b"#,
     // Whole lines containing typical credential assignments, HTTP headers and CLI options.
-    #"(?i)(?:password|passwd|passphrase|pwd|passcode|pin|otp|api[ _-]?key|access[ _-]?key(?:[ _-]?id)?|secret(?:[ _-]?key)?|token|authorization|cookie|private[ _-]?key|client[ _-]?secret|recovery[ _-]?(?:code|phrase)|seed[ _-]?phrase|signature|x-amz-credential)["']?\s{0,32}(?:[:=]|\bis\s|\s+\S)"#,
-    #"(?i)\b(?:bearer|basic)\s+[a-z0-9+/_=.\-]{6,}"#,
+    #"(?i)(?<![\p{L}\p{N}])(?:key|password|passwd|passphrase|pwd|passcode|pin|otp|api[ _-]?key|access[ _-]?key(?:[ _-]?id)?|secret(?:[ _-]?key)?|token|authorization|cookie|private[ _-]?key|client[ _-]?secret|recovery[ _-]?(?:code|phrase)|seed[ _-]?phrase|signature|x-amz-credential)(?![\p{L}\p{N}])["']?\s*(?:[:=]|\bis\s+\S)"#,
+    #"(?i)(?<![\p{L}\p{N}])(?:password|passwd|pin|otp|passcode|token|api[ _-]?key|secret)\s+(?:[0-9]{4,12}\b|[^\s]*[0-9!@$%+=][^\s]*)"#,
+    #"(?i)(?<!\w)--(?:token|secret|key|password|passphrase|auth-token|api-key)(?:=|\s+)\S+"#,
+    #"(?i)\b(?:password|passphrase|passwd|pwd|passcode|otp|pin|api[ _-]?key|private[ _-]?key|authorization|cookie)\s+\S+"#,
+    #"(?i)\bbearer\s+\S+|\bbasic\s+[a-z0-9+/_=.\-]{6,}"#,
     #"(?i)-----BEGIN [A-Z0-9 ]{0,48}PRIVATE KEY-----|\botpauth(?:-migration)?://"#,
-    #"(?i)\b[a-z][a-z0-9+.-]{0,25}://[^\s/@]{1,512}:[^\s/@]{1,512}@"#,
-    #"(?i)(?:sk[-_](?:proj-|live_|test_|ant-)?|rk_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AIza|AKIA|ASIA|npm_|pypi-|hf_|SG\.|ya29\.|gsk_|shpat_|whsec_|dop_v1_|pat_)[a-z0-9_+.\-/]{8,}"#,
+    #"(?i)(?:\b[a-z][a-z0-9+.-]{0,25}:|^)//[^\s/?#@]*@"#,
+    #"(?i)(?:(?<![\p{L}\p{N}])sk[-_](?:proj-|live_|test_|ant-)?|rk_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AIza|AKIA|ASIA|npm_|pypi-|hf_|SG\.|ya29\.|gsk_|shpat_|whsec_|dop_v1_|pat_)[a-z0-9_+.\-/]{8,}"#,
     #"(?i)[?&](?:key|code|auth|sig|jwt|session(?:id)?|credential|access_token|api_key)=[^\s&]+"#,
     #"(?i)(?:^|\s)(?:[a-z][a-z0-9]*_)*(?:api|auth|signing|encryption|private|public)[_-]?key\s{0,16}[:=]"#,
     #"eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}"#,
@@ -47,6 +50,26 @@ enum Privacy {
     #"(?i)(?<![a-f0-9])[a-f0-9]{32,}(?![a-f0-9])"#,
     #"[A-Za-z0-9_+/=-]{32,}"#,
   ].map { try! NSRegularExpression(pattern: $0) }
+
+  // Require word structure, rather than treating arbitrary letter runs as code.
+  private static let identifier = try! NSRegularExpression(
+    pattern: #"^[a-z]{2,}(?:(?:[A-Z]{1,5}|_[a-z])[a-z]{2,})+(?:\(\))?$"#)
+  private static func isIdentifier(_ value: String) -> Bool {
+    value.utf8.count >= 16 && identifier.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil
+  }
+  private static func isOpaque(_ value: String) -> Bool {
+    let range = NSRange(value.startIndex..., in: value)
+    for pattern in opaque {
+      for hit in pattern.matches(in: value, range: range) {
+        guard let r = Range(hit.range, in: value), isIdentifier(String(value[r])) else { return true }
+      }
+    }
+    if (12...31).contains(value.utf8.count), value.allSatisfy(\.isLetter), !isIdentifier(value) {
+      let transitions = zip(value, value.dropFirst()).filter { $0.isUppercase != $1.isUppercase }.count
+      if transitions >= 5 || Set(value).count >= 16 { return true }
+    }
+    return false
+  }
 
   static func sensitive(_ text: String, explicitOutput: Bool = false) -> Bool {
     guard !text.isEmpty, text.utf8.count <= (explicitOutput ? 196608 : 65536) else { return true }
@@ -62,15 +85,35 @@ enum Privacy {
       return true
     }
     if normalized.utf8.count == 36, UUID(uuidString: normalized) != nil { return false }
+    // Only exact Git object IDs. Never strip a hash out of a larger assignment.
+    if [40, 64].contains(normalized.utf8.count),
+      normalized.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+      normalized.contains(where: \.isLetter) { return false }
     let range = NSRange(normalized.startIndex..., in: normalized)
     if contextual.contains(where: { $0.firstMatch(in: normalized, range: range) != nil }) {
       return true
     }
     // Explicit transforms do not enter history. Encoded output is often opaque by design.
     if explicitOutput { return false }
-    if opaque.contains(where: { $0.firstMatch(in: normalized, range: range) != nil }) {
-      return true
+    // Check decoded credentials before making exceptions for structured text.
+    if normalized.contains("%"), let decoded = normalized.removingPercentEncoding,
+      decoded != normalized, sensitive(decoded, explicitOutput: true) { return true }
+    let url = normalized.range(of: #"(?i)^(?:https?|ftp)://[^\s]+$"#, options: .regularExpression) != nil
+    let path = normalized.range(of: #"^(?:/|~/|\.\.?/|[A-Za-z]:\\|[\w.-]+/)[^\r\n]*$"#, options: .regularExpression) != nil
+    // Inspect components separately so separators don't make ordinary paths look opaque.
+    if path && !url && !normalized.hasPrefix("/") && normalized.utf8.count >= 16,
+      normalized.range(of: #"^[A-Za-z0-9+/]+={0,2}$"#, options: .regularExpression) != nil,
+      normalized.contains(where: \.isNumber), normalized.contains(where: \.isUppercase),
+      normalized.contains(where: \.isLowercase) { return true }
+    // A slash by itself does not make an arbitrary password a path.
+    if path && !url && normalized.range(of: #"[!@$+=]"#, options: .regularExpression) != nil,
+      normalized.contains(where: \.isNumber) { return true }
+    if path || url {
+      let parts = normalized.components(separatedBy: CharacterSet(charactersIn: "/\\?#&="))
+      return parts.contains { isOpaque($0) }
     }
+    if isOpaque(normalized) { return true }
+    if isIdentifier(normalized) { return false }
     // Reject compact PINs and password-like standalone values. Ordinary words
     // can also be secrets. Filtering never changes the system clipboard.
     if normalized.utf8.count <= 256 {

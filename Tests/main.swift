@@ -658,3 +658,20 @@ precondition(timed.clear(board) && !timed.pinsUnlocked)
 print(
   "Privacy restoration choices, session deadlines, relaunch, lock, sleep, pause, shield and clear passed"
 )
+
+for (i, text) in [
+  "spin up the server", "kubectl get secret my-app", "refactor the token parser",
+  "/Users/test/Projects/ripple-34/Sources/History.swift", "./my-release-v2/bin/ripple",
+  "https://example.invalid/tutorials/getting-started-with-ripple?lang=en",
+  "abcdef0123456789abcdef0123456789abcdef01", "updateClipboardHistoryAfterApplicationLaunch",
+  "func updateClipboardHistoryAfterApplicationLaunch()", "pinboard: available", "spin: demo", "https://example.org/task-listing-page",
+  "/Users/demo/Development/Example2", "fetchHTTPResponseFromLocalStorage",
+].enumerated() { precondition(!Privacy.sensitive(text), "Safe filter case \(i)") }
+for (i, text) in [
+  "DB_PASSWORD=fixture", "PIN: 0000", "key = fake", "Bearer demo", "qXpZkLtMfBtR", "fake/word1!",
+  "//user:fixture@example.invalid", "https://example.invalid/ghp_" + synthetic, "https://demo:fake@example.invalid",
+  "https://example.invalid/?DB_PASSWORD=fake", "https://example.invalid/?%74oken=fake",
+  "/tmp/API_KEY=fake", "-----BEGIN PRIVATE KEY-----", "eyJdemoA.fakeData.fakeOnly",
+  "ghp_" + synthetic, "qXvKzMwJrTsGbNtV", "Xx8!fixtureOnly", "key: " + String(repeating:"a",count:40),
+].enumerated() { precondition(Privacy.sensitive(text), "Sensitive filter case \(i)") }
+print("Filter boundary, URL, path, identifier and synthetic secret checks passed")
