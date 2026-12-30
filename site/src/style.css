@@ -141,21 +141,21 @@ code {
   margin: clamp(34px, 2.65vw, 65px) auto 0;
   padding-bottom: clamp(48px, 5vw, 95px);
 }
-.rings {
+.stage::before {
+  content: "";
   position: absolute;
+  inset: -10% -6% 0;
   z-index: -1;
-  top: 14%;
-  left: 0;
-  width: 100%;
-  height: 98%;
-  mix-blend-mode: screen;
-  filter: grayscale(1);
-  opacity: 0.39;
-  mask-image: linear-gradient(transparent, #000 23%, #000 81%, transparent);
+  background: radial-gradient(
+    ellipse at 50% 58%,
+    rgb(255 100 25 / 0.16),
+    transparent 72%
+  );
+  pointer-events: none;
 }
 .device {
   display: block;
-  width: min(54%, 810px);
+  width: 100%;
   height: auto;
   margin: auto;
   filter: drop-shadow(0 22px 24px #000b);
@@ -296,13 +296,6 @@ dialog p {
     grid-template-columns: 1fr;
     gap: 30px;
   }
-  .device {
-    width: 62%;
-  }
-  .rings {
-    width: 116%;
-    left: -8%;
-  }
 }
 @media (max-width: 720px) {
   header {
@@ -347,11 +340,6 @@ dialog p {
     margin-top: 30px;
   }
 
-  .rings {
-    width: 144%;
-    left: -22%;
-    top: 9%;
-  }
   summary {
     grid-template-columns: 1fr 18px;
     gap: 5px;
@@ -559,47 +547,21 @@ h1 span {
   }
 }
 
-.rings {
-  overflow: hidden;
-  isolation: isolate;
-  pointer-events: none;
-  transform: scale(1.04);
-}
-
-.surface,
-.rings canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.rings canvas {
-  animation: water-in 0.7s ease both;
-}
-@keyframes water-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 .copy {
   display: none;
 }
-#notice,
-#copy-status {
+.notice,
+.copy-status {
   font-size: 15px;
   color: #c5c5c5;
   margin: 14px auto 0;
   width: 90%;
   text-wrap: balance;
 }
-#copy-status:empty {
+.copy-status:empty {
   display: none;
 }
-#copy-status input {
+.copy-status input {
   width: min(100%, 330px);
   font: inherit;
   padding: 6px;
@@ -689,31 +651,11 @@ kbd {
     text-wrap: balance;
     font-size: 17px;
   }
-  #notice {
+  .notice {
     font-size: 14px;
   }
   .actions {
     gap: 12px;
-  }
-  .device {
-    width: 94%;
-  }
-  .search-bar {
-    aspect-ratio: 980/136;
-  }
-  .picker {
-    aspect-ratio: 980/334;
-  }
-  .device img {
-    width: 129.8%;
-    mask-image: linear-gradient(to right, black 70%, transparent 77%);
-  }
-  .picker,
-  .search-bar {
-    background: #363636;
-  }
-  .search-bar {
-    border-radius: 100vw;
   }
   .split {
     padding: 38px 0;
@@ -750,5 +692,51 @@ dialog button[aria-label="Close"] {
 @media (max-width: 720px) {
   .output code {
     font-size: clamp(13px, 3.6vw, 20px);
+  }
+}
+
+.notice a {
+  display: inline-block;
+  margin-left: 0.4em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.final-action {
+  text-align: center;
+  border-top: var(--line);
+  padding: clamp(35px, 4vw, 65px) 0;
+}
+.privacy-links,
+.extraction {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 26px;
+}
+.extraction {
+  margin: 24px 0 0;
+}
+.extraction small {
+  display: block;
+  font-size: 13px;
+  color: #bbb;
+  margin-bottom: 6px;
+}
+.extraction img {
+  display: block;
+  width: 216px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 5px;
+}
+.extraction figcaption {
+  user-select: all;
+}
+.extraction figcaption small {
+  user-select: none;
+}
+@media (max-width: 720px) {
+  .stage.wrap {
+    width: 96%;
   }
 }

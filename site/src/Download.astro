@@ -1,0 +1,34 @@
+---
+interface Props {
+  notice: string;
+}
+const { notice } = Astro.props;
+---
+
+<div class="get-ripple">
+  <div class="actions">
+    <button class="download primary" aria-describedby={notice}>
+      <svg
+        viewBox="0 0 24 24"
+        width="22"
+        height="22"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M17.1 1c.1 2.5-2 5-4.6 5 .0-2.5 2-4.7 4.6-5ZM21 17.3c-.6 1.8-2.5 5.7-4.7 5.7-1.4 0-2.1-.9-3.9-.9s-2.7.9-4 .9C5.7 23 2 16.7 2 12.2 2 8.7 4.3 6 7.6 6c1.7 0 3.2 1 4.4 1 1 0 2.9-1.1 4.8-1.1 1.8 0 3.5.8 4.5 2.2-4.1 2.5-3.8 7.2-.3 9.2Z" />
+      </svg>
+      Download for Mac
+    </button>
+    <button class="copy primary" aria-describedby={notice}>
+      Copy link for your Mac
+    </button>
+    <small>Free · Apple silicon · macOS 14+</small>
+  </div>
+  <div role="status" class="copy-status"></div>
+  <div class="notice" id={notice}>
+    Ripple isn’t notarized by Apple. macOS may block installation.{" "}
+    <a href="https://github.com/hxr4/ripple/blob/main/docs/guide.md">
+      How to install ↗
+    </a>
+  </div>
+</div>

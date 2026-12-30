@@ -60,8 +60,23 @@ try {
         0,
       );
     }
-    const cta = page.locator(phone ? ".copy" : ".download");
-    assert(!(await page.locator(phone ? ".download" : ".copy").isVisible()));
+    const actions = page.getByRole("button", {
+      name: phone ? "Copy link for your Mac" : "Download for Mac",
+      exact: true,
+    });
+    assert.equal(await actions.count(), 2);
+    const cta = actions.first();
+    const install = page.getByRole("link", { name: /How to install/ });
+    assert.equal(await install.count(), 2);
+    assert.equal(
+      await install.first().getAttribute("href"),
+      "https://github.com/hxr4/ripple/blob/main/docs/guide.md",
+    );
+    assert(
+      !(await page
+        .locator(phone ? ".download:visible" : ".copy:visible")
+        .count()),
+    );
     for (
       let n = 0;
       n < 8 && !(await cta.evaluate((e) => e === document.activeElement));
@@ -85,7 +100,10 @@ try {
           }),
       );
       await page.keyboard.press("Enter");
-      assert.equal(await page.locator("#copy-status input").inputValue(), link);
+      assert.equal(
+        await page.locator(".hero .copy-status input").inputValue(),
+        link,
+      );
     } else {
       assert(await page.locator("dialog").isVisible());
       const installer = page.locator('dialog a[href$=".pkg"]');
@@ -104,6 +122,8 @@ try {
       await page.keyboard.press("Escape");
       assert(await cta.evaluate((e) => e === document.activeElement));
     }
+    await page.keyboard.press("Tab");
+    assert(await install.first().evaluate((e) => e === document.activeElement));
     await page.keyboard.press("Tab");
     assert(
       await page.locator("#next").evaluate((e) => e === document.activeElement),
@@ -125,6 +145,16 @@ try {
     assert.equal(await page.locator("details[open]").count(), 4);
     await checkLayout();
     if (reduced && [390, 1440].includes(width)) await verifyContrast();
+    await actions.last().click();
+    if (phone) {
+      assert.equal(
+        await page.locator(".final-action .copy-status input").inputValue(),
+        link,
+      );
+    } else {
+      assert(await page.locator("dialog").isVisible());
+      await page.keyboard.press("Escape");
+    }
     assert.deepEqual(errors, []);
     console.log(width, reduced ? "reduced" : "motion", "passed");
     await page.close();

@@ -1,4 +1,3 @@
-import { water } from "./water";
 import { gsap } from "gsap";
 const dialog = document.querySelector("dialog")!;
 document
@@ -18,22 +17,25 @@ dialog.addEventListener("click", (e) => {
     dialog.close();
 });
 
-const copy = document.querySelector<HTMLButtonElement>(".copy")!;
-const status = document.querySelector<HTMLElement>("#copy-status")!;
-copy.addEventListener("click", async () => {
-  const url = "https://ripple-one-alpha.vercel.app/";
-  try {
-    await navigator.clipboard.writeText(url);
-    status.textContent = "Link copied. Send it to your Mac.";
-  } catch {
-    const field = document.createElement("input");
-    field.value = url;
-    field.readOnly = true;
-    field.setAttribute("aria-label", "Ripple website link");
-    status.replaceChildren("Copy this link manually ", field);
-    field.focus();
-    field.select();
-  }
+document.querySelectorAll<HTMLButtonElement>(".copy").forEach((copy) => {
+  const status = copy
+    .closest(".get-ripple")!
+    .querySelector<HTMLElement>(".copy-status")!;
+  copy.addEventListener("click", async () => {
+    const url = "https://ripple-one-alpha.vercel.app/";
+    try {
+      await navigator.clipboard.writeText(url);
+      status.textContent = "Link copied. Send it to your Mac.";
+    } catch {
+      const field = document.createElement("input");
+      field.value = url;
+      field.readOnly = true;
+      field.setAttribute("aria-label", "Ripple website link");
+      status.replaceChildren("Copy this link manually ", field);
+      field.focus();
+      field.select();
+    }
+  });
 });
 const next = document.querySelector<HTMLButtonElement>("#next")!;
 const sample = document.querySelector("#sample span")!;
@@ -133,8 +135,7 @@ next.addEventListener("click", () => {
 
 gsap.matchMedia().add(motion.media, () => {
   const stage = document.querySelector<HTMLElement>(".stage")!;
-  const rings = document.querySelector(".rings")!;
-  const disposeWater = water(rings, stage);
+
   const intro = gsap.timeline({ defaults: { ease: "power3.out" } });
   if (window.scrollY < 20) {
     intro
@@ -145,7 +146,7 @@ gsap.matchMedia().add(motion.media, () => {
         stagger: 0.065,
       })
       .from(
-        ".hero p,.actions,#notice",
+        ".hero p,.hero .actions,#notice",
         { opacity: 0, y: 14, stagger: 0.07, duration: 0.48 },
         0.14,
       )
@@ -173,14 +174,6 @@ gsap.matchMedia().add(motion.media, () => {
         0.39,
       );
   }
-  const x = gsap.quickTo(rings, "xPercent", {
-    duration: 0.95,
-    ease: "power3.out",
-  });
-  const y = gsap.quickTo(rings, "yPercent", {
-    duration: 0.95,
-    ease: "power3.out",
-  });
   const tilt = gsap.quickTo(".device", "rotationY", {
     duration: 0.78,
     ease: "power3.out",
@@ -199,8 +192,6 @@ gsap.matchMedia().add(motion.media, () => {
       const rect = stage.getBoundingClientRect();
       const u = (e.clientX - rect.left) / rect.width - 0.5;
       const v = (e.clientY - rect.top) / rect.height - 0.5;
-      x(-u * 2);
-      y(-v * 4);
       tilt(u * 6);
       lift(-v * 5);
     },
@@ -209,8 +200,6 @@ gsap.matchMedia().add(motion.media, () => {
   stage.addEventListener(
     "pointerleave",
     () => {
-      x(0);
-      y(0);
       tilt(0);
       lift(0);
     },
@@ -238,7 +227,6 @@ gsap.matchMedia().add(motion.media, () => {
     .forEach((el) => reveals.observe(el));
   return () => {
     events.abort();
-    disposeWater?.();
     reveals.disconnect();
   };
 });

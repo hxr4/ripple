@@ -2,8 +2,7 @@
 import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/geist-mono/index.css";
 import "../style.css";
-import { Image } from "astro:assets";
-import rings from "../rings.png";
+import Download from "../Download.astro";
 const repo = "https://github.com/hxr4/ripple";
 const docs = repo + "/blob/main/";
 const release = repo + "/releases/download/v3.4.0/Ripple-3.4-arm64";
@@ -67,46 +66,12 @@ const features = [
           Insert saved text with Touch ID. Press ⌘V to paste what you copied
           last.
         </p>
-        <div class="actions">
-          <button class="download primary" aria-describedby="notice">
-            <svg
-              viewBox="0 0 24 24"
-              width="22"
-              height="22"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M17.1 1c.1 2.5-2 5-4.6 5 .0-2.5 2-4.7 4.6-5ZM21 17.3c-.6 1.8-2.5 5.7-4.7 5.7-1.4 0-2.1-.9-3.9-.9s-2.7.9-4 .9C5.7 23 2 16.7 2 12.2 2 8.7 4.3 6 7.6 6c1.7 0 3.2 1 4.4 1 1 0 2.9-1.1 4.8-1.1 1.8 0 3.5.8 4.5 2.2-4.1 2.5-3.8 7.2-.3 9.2Z" />
-            </svg>
-            Download for Mac
-          </button>
-          <button class="copy primary" aria-describedby="notice">
-            Copy link for your Mac
-          </button>
-          <small>Free · Apple silicon · macOS 14+</small>
-        </div>
-        <div role="status" id="copy-status"></div>
-        <div id="notice">
-          Ripple isn’t notarized by Apple. macOS may block installation.
-        </div>
-        <div class="stage">
-          <div class="rings" aria-hidden="true">
-            <Image
-              decoding="sync"
-              fetchpriority="high"
-              src={rings}
-              alt=""
-              class="surface"
-              format="webp"
-              quality={90}
-              loading="eager"
-            />
-          </div>
-
+        <Download notice="notice" />
+        <div class="stage wrap">
           <div
             class="device"
             role="img"
-            aria-label="Ripple picker showing a link, a reminder and the locked Staging server pin with Touch ID."
+            aria-label="Ripple picker showing a link, a reminder and the locked Staging server pin with the Paste with Touch ID footer."
           >
             <div class="search-bar">
               <img
@@ -203,6 +168,20 @@ const features = [
               Select a recent screenshot and press <kbd>⇧⌘C</kbd> to copy the
               text inside it. Apple Vision reads the image on your Mac.
             </p>
+            <figure class="extraction">
+              <div>
+                <small>Screenshot</small>
+                <img
+                  src="/reminder.png"
+                  width="400"
+                  height="56"
+                  alt="A reminder for next week"
+                />
+              </div>
+              <figcaption>
+                <small>Extracted text</small>A reminder for next week
+              </figcaption>
+            </figure>
           </article>
         </div>
         {features.map(([title, benefit, info]) => (
@@ -219,7 +198,6 @@ const features = [
       <section class="wrap split" id="privacy">
         <div>
           <h2>Is Ripple for you?</h2>
-          <a href={docs + "docs/comparison.md"}>Compare clipboard apps ↗</a>
         </div>
         <div>
           <p>
@@ -238,9 +216,15 @@ const features = [
             <strong>Credentials.</strong> Use a password manager. Ripple can’t
             verify the destination.
           </p>
-          <a href={docs + "PRIVACY.md"}>Read the privacy policy ↗</a>
+          <div class="privacy-links">
+            <a href={docs + "PRIVACY.md"}>Read the privacy policy ↗</a>{" "}
+            <a href={docs + "docs/comparison.md"}>Compare clipboard apps ↗</a>
+          </div>
         </div>
       </section>
+      <div class="wrap final-action">
+        <Download notice="bottom-notice" />
+      </div>
     </main>
     <footer class="wrap">
       <small>Ripple 3.4 · MIT License</small>
